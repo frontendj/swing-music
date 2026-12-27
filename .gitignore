@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.DS_Store
+*.pyc
+
+# Generated local music library catalogue
+/catalog.json
