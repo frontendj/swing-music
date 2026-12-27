@@ -1,14 +1,12 @@
-"""Link the skills in this checkout into the local Codex skills directory."""
+"""Link the skills in this checkout into the user’s ~/.agents/skills directory."""
 
-import os
 from pathlib import Path
 
 
 def main():
     repo = Path(__file__).resolve().parents[1]
-    home = Path(os.environ.get("CODEX_HOME") or "~/.codex").expanduser()
-    target = home / "skills"
-    sources = sorted(path.parent for path in (repo / "skills").glob("*/SKILL.md"))
+    target = Path.home() / ".agents" / "skills"
+    sources = sorted(path.parent for path in (repo / ".agents" / "skills").glob("*/SKILL.md"))
     if not sources:
         raise SystemExit("No skills found in this checkout")
 

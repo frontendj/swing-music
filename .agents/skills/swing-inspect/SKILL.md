@@ -5,7 +5,7 @@ description: Inspect a batch of swing or jazz recordings before cataloguing. Run
 
 # Inspect incoming music
 
-Resolve the input directory from the request. Resolve this SKILL.md file through any symbolic link. The repository root is two directories above its containing folder (`skills/swing-inspect/`). Resolve relative user paths before changing working directory. Use the repository’s virtual environment if available, or a Python interpreter with the dependencies in requirements.txt. Run from the repository root with absolute input and comparison paths.
+Resolve the input directory from the request. Resolve this SKILL.md file through any symbolic link. Use the directory containing `.agents/skills/swing-inspect/SKILL.md` as the repository root (three levels above the skill folder). Resolve relative user paths before changing working directory. Use the repository’s virtual environment if available, or a Python interpreter with the dependencies in requirements.txt. Run from the repository root with absolute input and comparison paths.
 
 ```sh
 .venv/bin/python -m swing inspect "$input" --out "$report"
