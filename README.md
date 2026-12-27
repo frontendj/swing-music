@@ -2,6 +2,15 @@
 
 A workflow for turning a folder of recordings into a complete archive and a smaller set of DJ picks.
 
+## Local Codex skills
+
+Run `python3 scripts/install_skills.py` from the checkout to link the skills into `$CODEX_HOME/skills` (default `~/.codex/skills`). Keep this checkout in place. Edit the files in `skills/` and rerun the installer when adding a skill. It leaves existing links alone and stops if another installation occupies a destination.
+
+- [`$swing-inspect`](skills/swing-inspect/SKILL.md) runs the scanner and summarises the batch.
+- [`$swing-credits`](skills/swing-credits/SKILL.md) uses the report and library history to review ambiguous artist credits.
+
+Both skills leave music files untouched. The scanner also runs directly from the command line.
+
 ## Inspect a batch
 
 Install the dependencies with `python3 -m pip install -r requirements.txt` in a virtual environment. From the repository root, run
