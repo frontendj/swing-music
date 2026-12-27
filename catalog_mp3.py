@@ -262,6 +262,9 @@ def extract_track(path: Path, root: Path) -> dict:
     if tags is None:
         return record
 
+    if hasattr(tags, "getall") and (chapters := tags.getall("CHAP")):
+        record["chapters"] = len(chapters)
+
     comments: dict[str, str] = {}
     extra: dict[str, str] = {}
 

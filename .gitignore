@@ -5,3 +5,6 @@ __pycache__/
 
 # Generated local music library catalogue
 /catalog.json
+
+# Local batch reports
+/reports/

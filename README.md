@@ -2,6 +2,35 @@
 
 A workflow for turning a folder of recordings into a complete archive and a smaller set of DJ picks.
 
+## Inspect a batch
+
+Install the dependencies with `python3 -m pip install -r requirements.txt` in a virtual environment. From the repository root, run
+
+```sh
+python3 -m swing inspect "/path/to/incoming" --out reports/inspection.json
+```
+
+The command reads the folder recursively and leaves the files in place. It prints a summary to stderr and writes JSON to stdout unless you specify a new report file outside the source and archive. Add either or both comparisons as needed.
+
+```sh
+python3 -m swing inspect "/path/to/incoming" \
+  --catalog "/path/to/library/catalog.json" \
+  --archive "/path/to/archive" \
+  --out reports/comparison.json
+```
+
+| Suggested route | Evidence |
+| --- | --- |
+| `split` | A CUE sheet references the same file for multiple tracks, or the file has multiple recognised chapters. Check boundaries before splitting. |
+| `convert` | Readable audio in a recognised non-MP3 format. |
+| `update` | An MP3 ready for metadata review. |
+| `review` | Metadata could not be read, or a recording of at least 30 minutes lacks clear track markers. |
+| `archived` | An otherwise update-ready MP3 has a pack label in Genre and a byte-identical file at the same relative archive path. Listening decisions remain independent. |
+
+The report groups tracks by folder, combines numbered disc folders and highlights gaps and repeated numbers. It recognises `Various Artists` and `Different` as compilation and loose-track folders. Missing years are counted separately. Sidecar files, including artwork and CUE sheets, are listed. Formats are identified by file extension and checked with Mutagen. The default scan reads headers and tags. Add `--decode` for a slower, full-stream check using FFmpeg. When automatic format detection fails on an MP3, the scanner retries with an explicit MP3 input format. A successful retry is marked `requires_mp3_hint` for compatibility review. A failed retry is marked `failed`.
+
+`batch_matches` groups repeated artist and title pairs. With `--catalog`, each track also lists matching library paths and duration differences. Matching ignores case, Unicode composition and extra whitespace. A difference of at most two seconds counts as close. These are candidates for listening, including alternate performances. With `--archive`, an absent path can still have a match under a different name.
+
 ## Catalogue a folder
 
 With Python and the dependencies in `requirements.txt` installed, run
@@ -14,7 +43,7 @@ The scanner reads MP3s in the folder and its subfolders. It writes tags, duratio
 
 ## From recordings to DJ picks
 
-The scanner handles the MP3 inventory in the first step. The remaining steps describe the workflow.
+The inspection command implements step 1. Steps 2–8 describe the rest of the workflow.
 
 1. **Inspect the collection.** Review the catalogue for missing tags, unreadable files and possible duplicates. Identify whole albums stored as a single file and tracks that need conversion.
 2. **Split whole albums.** Use cue sheets or chapter markers to find track boundaries. Listen to uncertain cuts before encoding.
