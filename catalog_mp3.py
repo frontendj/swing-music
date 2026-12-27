@@ -12,9 +12,6 @@ from pathlib import Path
 from mutagen import File as MutagenFile
 from mutagen.id3 import ID3NoHeaderError
 
-DEFAULT_ROOT = Path.home() / "Dropbox" / "Swing" / "All"
-DEFAULT_OUT = Path(__file__).resolve().parent / "catalog.json"
-
 FRAME_TO_FIELD = {
     "TIT2": "title",
     "TPE1": "artist",
@@ -372,7 +369,7 @@ def catalogue(root: Path) -> dict:
 
     return {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "source": "swing/All",
+        "source": root.resolve().name or root.anchor,
         "track_count": len(tracks),
         "error_count": len(errors),
         "stats": {
@@ -393,24 +390,30 @@ def catalogue(root: Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("folder", nargs="?", type=Path, help="Folder to scan recursively")
+    source.add_argument("--root", type=Path, help="Alternative to the folder argument")
+    parser.add_argument("--out", type=Path, help="JSON output (default: FOLDER/catalog.json)")
     args = parser.parse_args()
 
-    root = args.root.expanduser().resolve()
+    root = (args.folder or args.root).expanduser().resolve()
     if not root.is_dir():
         sys.exit(f"Library folder not found: {root}")
+
+    out = args.out.expanduser().resolve() if args.out else root / "catalog.json"
+    if out.suffix.lower() == ".mp3" or out.is_dir():
+        parser.error("Choose a catalogue output file, not an MP3 or directory.")
 
     print(f"Scanning {root}", file=sys.stderr)
     data = catalogue(root)
 
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(
         json.dumps(data, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     print(
-        f"Wrote {data['track_count']} tracks, {data['error_count']} errors → {args.out}",
+        f"Wrote {data['track_count']} tracks, {data['error_count']} errors → {out}",
         file=sys.stderr,
     )
     print("Stats:", json.dumps(data["stats"]), file=sys.stderr)
