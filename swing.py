@@ -15,6 +15,7 @@ from pathlib import Path
 from mutagen import File
 
 from catalog_mp3 import extract_track
+from name_hints import suggest_tags
 
 AUDIO = set("mp3 flac wav wave aif aiff m4a m4b mp4 aac ogg oga opus wma ape wv mpc alac tta dsf dff ac3".split())
 FIELDS = ("artist", "title", "album", "track")
@@ -26,7 +27,7 @@ def read_track(path, root):
         if not raw.get("duration_seconds"):
             raise ValueError("No playable duration")
         return {k: raw[k] for k in (*FIELDS, "year", "disc", "track_total",
-                                    "genre", "composer", "duration_seconds", "chapters") if k in raw}
+                                    "genre", "composer", "duration_seconds", "chapters", "comment") if k in raw}
 
     audio = File(path, easy=True)
     if audio is None or not getattr(audio.info, "length", 0):
@@ -114,13 +115,19 @@ def inspect_folder(root):
     for item in tracks:
         if item.get("duration_seconds", 0) >= 30 * 60 and item["route"] != "split":
             item.update(route="review", reason="long_recording")
+        if "error" not in item and item["route"] not in ("split", "review"):
+            suggest_tags(root.name, Path(item["path"]), item)
     return {"source": root.name, "warnings": warnings, "formats": formats, "tracks": tracks, "sidecars": sidecars}
+
+
+def candidate(track, key):
+    return track.get(key) or track.get("suggestions", {}).get(key, {}).get("value", "")
 
 
 def numbering(disc, tracks):
     numbers, totals = Counter(), set()
     for t in tracks:
-        number, _, total = t.get("track", "").partition("/")
+        number, _, total = candidate(t, "track").partition("/")
         total = total or t.get("track_total", "")
         if re.fullmatch(r"\d{1,4}", number):
             numbers[int(number)] += 1
@@ -208,7 +215,7 @@ def check_archive(root, archive, tracks):
 
 
 def identity(track):
-    return tuple(" ".join(normal(track.get(k, "")).split()) for k in ("artist", "title"))
+    return tuple(" ".join(normal(candidate(track, k)).split()) for k in ("artist", "title"))
 
 
 def find_matches(tracks, library):
@@ -225,9 +232,37 @@ def find_matches(tracks, library):
             diff = None if duration is None else round(abs(track["duration_seconds"] - duration), 3)
             track.setdefault("library_matches", []).append({
                 "path": other["path"], "difference_seconds": diff,
+                "suggested_fields": [k for k in ("artist", "title") if not track.get(k)],
                 "close_duration": diff is not None and diff <= 2,
             })
     return [paths for paths in batch.values() if len(paths) > 1]
+
+
+def artist_review(tracks, library):
+    """Group evidence for a human decision. A library count is not a vote."""
+    history = defaultdict(Counter)
+    for record in library:
+        if not record.get("artist"):
+            continue
+        credits = {normal(record[k]) for k in ("comment", "original_artist") if record.get(k)}
+        for credit in credits:
+            history[credit][record["artist"]] += 1
+
+    groups = {}
+    for item in tracks:
+        evidence = item.pop("artist_evidence", None)
+        if evidence is None or item["route"] == "archived":
+            continue
+        # Never pool tracks with no artist evidence across unrelated releases.
+        key = (Path(item["path"]).parent, tuple(evidence.items()))
+        if key not in groups:
+            credit = evidence.get("folder_credit") or evidence.get("tag") or evidence.get("filename")
+            groups[key] = {
+                "evidence": evidence, "paths": [],
+                "library_artists": history.get(normal(credit or ""), {}),
+            }
+        groups[key]["paths"].append(item["path"])
+    return list(groups.values())
 
 
 def summarise(report):
@@ -244,6 +279,9 @@ def summarise(report):
         "close_library_matches": sum(any(m["close_duration"] for m in t.get("library_matches", []))
                                      for t in tracks),
         "routes": Counter(t["route"] for t in tracks),
+        "artist_review_groups": len(report["artist_review"]),
+        "name_conflicts": sum("name_conflicts" in t for t in tracks),
+        "suggested": Counter(k for t in tracks for k in t.get("suggestions", {})),
         "missing": Counter(field for t in tracks for field in t.get("missing", [])),
         "packs": Counter(t["pack"] for t in tracks if "pack" in t),
         "archive": Counter(t["archive"] for t in tracks if "archive" in t),
@@ -286,6 +324,7 @@ def main():
     if archive:
         check_archive(root, archive, report["tracks"])
     report["releases"] = group_releases(root, report["tracks"])
+    report["artist_review"] = artist_review(report["tracks"], library)
     report["summary"] = summarise(report)
     content = json.dumps(report, ensure_ascii=False, indent=2)
     if out:

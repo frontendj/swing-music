@@ -185,3 +185,106 @@ class InspectCLI(unittest.TestCase):
         self.assertEqual(damaged["route"], "review")
         self.assertEqual(damaged["decode"], "failed")
         self.assertEqual(report["summary"]["decode"], {"ok": 1, "failed": 1})
+
+    def untagged(self, name):
+        path = self.mp3(name)
+        ID3(path).delete(path)
+        return path
+
+    def test_untagged_files_keep_tag_gaps_and_get_filename_suggestions(self):
+        path = self.untagged("Different/07 - Ella Fitzgerald - Sugarfoot Stomp - Live.mp3")
+        before = path.read_bytes()
+        report = self.run_cli()
+        item = report["tracks"][0]
+        self.assertEqual(item["missing"], ["artist", "title"])
+        self.assertNotIn("artist", item)
+        self.assertEqual(item["suggestions"], {
+            "artist": {"value": "Ella Fitzgerald", "source": "filename"},
+            "title": {"value": "Sugarfoot Stomp - Live", "source": "filename"},
+            "track": {"value": "7", "source": "filename"},
+        })
+        self.assertEqual(report["summary"]["suggested"], {"artist": 1, "title": 1, "track": 1})
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_folder_context_keeps_reissue_dates_out_of_inferred_tags(self):
+        self.untagged("Count Basie/2017 - The Classics/CD2/03. Jumpin' at the Woodside.mp3")
+        self.untagged("Various Artists/2010 - Swing/01 - One.mp3")
+        self.untagged("1952 - Jerry Gray - Dansons/05 Tune.mp3")
+        flat, nested, comp = self.run_cli()["tracks"]
+        self.assertEqual(nested["suggestions"], {
+            "artist": {"value": "Count Basie", "source": "folder"},
+            "album": {"value": "The Classics", "source": "folder"},
+            "disc": {"value": "2", "source": "folder"},
+            "track": {"value": "3", "source": "filename"},
+            "title": {"value": "Jumpin' at the Woodside", "source": "filename"},
+        })
+        self.assertNotIn("artist", comp["suggestions"])
+        self.assertEqual(flat["suggestions"]["artist"]["value"], "Jerry Gray")
+        self.assertEqual(flat["suggestions"]["album"]["value"], "Dansons")
+        self.assertNotIn("year", flat["suggestions"])
+
+    def test_filename_disagreements_never_override_tags(self):
+        self.mp3("Different/Other Artist - 04 - Other Title.mp3", track="04/12")
+        self.mp3("Different/01 - Band - Why_.mp3", title="Why?")
+        report = self.run_cli()
+        same, conflict = report["tracks"]
+        self.assertNotIn("name_conflicts", same)
+        self.assertEqual(conflict["artist"], "Band")
+        self.assertEqual(conflict["title"], "One")
+        self.assertNotIn("suggestions", conflict)
+        self.assertEqual(conflict["name_conflicts"], {"artist": "Other Artist", "title": "Other Title"})
+        self.assertEqual(report["summary"]["name_conflicts"], 1)
+
+    def test_numeric_names_and_placeholders_do_not_become_artists_or_titles(self):
+        for filename in ("01.mp3", "Track 02.mp3", "03 - Unknown Artist - Track 03.mp3"):
+            self.untagged("Different/" + filename)
+        tracks = self.run_cli()["tracks"]
+        self.assertEqual([t.get("suggestions", {}) for t in tracks], [
+            {"track": {"value": n, "source": "filename"}} for n in ("1", "3", "2")
+        ])
+
+    def test_provisional_values_support_track_gaps_and_library_comparison(self):
+        self.untagged("Band/Show/01 - One.mp3")
+        self.untagged("Band/Show/03 - Three.mp3")
+        catalogue = self.base / "library.json"
+        catalogue.write_text(json.dumps({"tracks": [
+            {"path": "band/one.mp3", "artist": "Band", "title": "One"}
+        ]}))
+        report = self.run_cli("--catalog", catalogue)
+        first = report["tracks"][0]
+        self.assertEqual(first["library_matches"][0]["path"], "band/one.mp3")
+        self.assertEqual(first["library_matches"][0]["suggested_fields"], ["artist", "title"])
+        self.assertEqual(report["releases"][0]["numbering"][0]["missing"], [2])
+        self.assertEqual(report["summary"]["missing"]["track"], 2)
+
+    def test_full_credit_in_album_folder_keeps_artist_locator_and_album_subtitle(self):
+        self.untagged("Joe Loss/2011 - Joe Loss & His Orchestra - The Best - Vol. 2/01 - Candy.mp3")
+        hints = self.run_cli()["tracks"][0]["suggestions"]
+        self.assertEqual(hints["artist"]["value"], "Joe Loss")
+        self.assertEqual(hints["album"]["value"], "The Best - Vol. 2")
+        self.assertEqual(hints["comment"]["value"], "Joe Loss & His Orchestra")
+
+    def test_review_groups_credits_and_shows_library_precedent_without_picking_a_leader(self):
+        for i in (1, 2):
+            path = self.mp3(f"Different/0{i} - Harry James - Tune {i}.mp3", title=f"Tune {i}")
+            tags = ID3(path)
+            tags.add(TPE1(encoding=3, text="Harry James and His Orchestra"))
+            tags.save(path)
+        self.untagged("Different/Asian Golden Swing Quartet - Blues.mp3")
+        self.untagged("Different/Scott Hamilton & Ruby Braff - One.mp3")
+        library = self.base / "library.json"
+        library.write_text(json.dumps({"tracks": [
+            {"path": "a.mp3", "artist": "Harry James", "comment": "Harry James And His Orchestra"},
+            {"path": "b.mp3", "artist": "Harry James", "original_artist": "Harry James and His Orchestra"}
+        ]}))
+        report = self.run_cli("--catalog", library)
+        review = report["artist_review"]
+        self.assertEqual(len(review), 3)
+        self.assertEqual(review[0]["evidence"], {
+            "tag": "Harry James and His Orchestra", "filename": "Harry James"})
+        self.assertEqual(review[0]["library_artists"], {"Harry James": 2})
+        self.assertEqual(len(review[0]["paths"]), 2)
+        self.assertEqual(review[1]["evidence"]["filename"], "Asian Golden Swing Quartet")
+        self.assertEqual(review[2]["evidence"]["filename"], "Scott Hamilton & Ruby Braff")
+        self.assertEqual(report["tracks"][0]["artist"], "Harry James and His Orchestra")
+        self.assertNotIn("artist", report["tracks"][2])

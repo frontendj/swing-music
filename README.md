@@ -31,6 +31,14 @@ The report groups tracks by folder, combines numbered disc folders and highlight
 
 `batch_matches` groups repeated artist and title pairs. With `--catalog`, each track also lists matching library paths and duration differences. Matching ignores case, Unicode composition and extra whitespace. A difference of at most two seconds counts as close. These are candidates for listening, including alternate performances. With `--archive`, an absent path can still have a match under a different name.
 
+### Review names and credits
+
+`missing` always describes the embedded fields. For individual tracks, `suggestions` records possible values with their source, including `01 - Artist - Title`, `Artist - 01 - Title`, `Artist - Title` and `01. Title` inside an artist and album folder. A year prefix is removed from proposed album names because it can be a reissue year. Check abbreviated names and punctuation against the original release.
+
+`name_conflicts` highlights differences between structured filenames and tags. Embedded tags take priority. Provisional names can help find possible library matches and gaps in numbering. The `suggested_fields` on a match flags when it relied on inferred names.
+
+`artist_review` groups possible ensembles, collaborations and conflicting credits by folder. It includes tag, filename and folder evidence where available. With a library catalogue it counts how previous tracks with the same Comment or Original Artist credit were filed, ignoring case. The shortlist skips tracks marked archived. Decide whether to keep the band name or file under a leader for each distinct credit. The scanner never selects a leader or writes tags.
+
 ## Catalogue a folder
 
 With Python and the dependencies in `requirements.txt` installed, run
