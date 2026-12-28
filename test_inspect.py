@@ -76,15 +76,14 @@ class InspectCLI(unittest.TestCase):
                                   "Disc/a.mp3": "update", "Disc/b.mp3": "update"})
 
     def test_separates_archived_copies_from_tags_and_name_only_matches(self):
-        one = self.mp3("Album/one.mp3", pack="pack_12.25")
-        self.mp3("Album/two.mp3", pack="pack_12.25")
+        one = self.mp3("Album/one.mp3")
+        self.mp3("Album/two.mp3")
         archive = self.base / "archive"
         (archive / "Album").mkdir(parents=True)
         (archive / "Album/one.mp3").write_bytes(one.read_bytes())
         (archive / "Album/two.mp3").write_bytes(one.read_bytes()[:-1] + b"x")
         report = self.run_cli("--archive", archive)
         a, b = report["tracks"]
-        self.assertEqual(a["pack"], "pack_12.25")
         self.assertEqual(a["archive"], "identical")
         self.assertEqual(b["archive"], "different")
         self.assertEqual(report["summary"]["archive"], {"identical": 1, "different": 1})
@@ -141,18 +140,51 @@ class InspectCLI(unittest.TestCase):
         self.run_cli("--out", self.root / "inspect.json", ok=False)
         self.assertFalse((self.root / "inspect.json").exists())
 
-    def test_distinguishes_already_archived_tracks_from_work_still_to_do(self):
-        song = self.mp3("Band/Show/01.mp3", pack="pack_12.25")
-        self.mp3("Band/Show/02.mp3", track="2/2")
+    def test_marker_skips_release_before_analysis_and_keeps_new_siblings(self):
+        self.mp3("Band/Old/CD1/01.mp3")
+        (self.root / "Band/Old/CD1/broken.mp3").touch()
+        (self.root / "Band/Old/CD1/bad.cue").touch()
+        self.mp3("Band/Old/CD2/02.mp3", pack="pack_12.25")
+        self.mp3("Band/New/01.mp3")
         archive = self.base / "Archive"
-        copy = archive / "Band/Show/01.mp3"
-        copy.parent.mkdir(parents=True)
-        copy.write_bytes(song.read_bytes())
+        archive.mkdir()
         report = self.run_cli("--archive", archive)
-        self.assertEqual(report["summary"]["routes"], {"archived": 1, "update": 1})
-        self.assertEqual(report["summary"]["releases"], {"album": 1})
-        self.assertEqual(report["summary"]["batch_match_groups"], 1)
-        self.assertEqual(report["releases"][0]["routes"], {"archived": 1, "update": 1})
+        self.assertEqual([t["path"] for t in report["tracks"]], ["Band/New/01.mp3"])
+        self.assertEqual(report["summary"]["skipped_files"], 3)
+        self.assertEqual(report["skipped"][0]["path"], "Band/Old")
+        self.assertEqual(report["summary"]["archive"], {"absent": 1})
+        self.assertEqual(report["warnings"], [])
+        self.assertEqual(report["sidecars"], [])
+        self.assertEqual(report["batch_matches"], [])
+
+    def test_either_dj_field_can_mark_a_folder_even_without_an_archive(self):
+        for index, (field, label) in enumerate([(TCOM, "WOW_26"), (TCON, "pack_old"),
+                                                (TCOM, "pack_01.25"), (TCON, "wow_23")]):
+            song = self.mp3(f"Set{index}/song.mp3")
+            tags = ID3(song)
+            tags.add(field(encoding=3, text=label))
+            tags.save(song)
+        report = self.run_cli()
+        self.assertEqual(report["summary"]["skipped_files"], 4)
+        self.assertEqual(report["summary"]["files"], 0)
+        self.assertEqual(report["tracks"], [])
+        self.assertEqual(report["artist_review"], [])
+
+    def test_flat_marked_folder_skips_every_track_and_decode(self):
+        self.mp3("new.mp3")
+        self.mp3("old.mp3", pack="wow_25")
+        report = self.run_cli(*(["--decode"] if shutil.which("ffmpeg") else []))
+        self.assertEqual(report["skipped"], [{"path": ".", "marker": "wow_25", "files": 2}])
+        self.assertEqual(report["summary"]["decode"], {})
+        self.assertEqual(report["releases"], [])
+
+    def test_credits_refuses_old_reports_without_skip_check(self):
+        script = Path(__file__).resolve().parent / ".agents/skills/swing-credits/scripts/credits.py"
+        old = self.base / "old.json"
+        old.write_text(json.dumps({"tracks": [], "artist_review": []}))
+        result = subprocess.run([sys.executable, script, old], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Inspect the folder again", result.stderr)
 
     def test_embedded_mp3_chapters_suggest_a_split(self):
         from mutagen.id3 import CHAP

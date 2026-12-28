@@ -16,9 +16,9 @@ from mutagen import File, MutagenError
 from mutagen.mp3 import MP3, EasyMP3
 
 from catalog_mp3 import extract_track
-from name_hints import suggest_tags
+from name_hints import DISC, suggest_tags
+from processed import AUDIO, inventory, release_dir
 
-AUDIO = set("mp3 flac wav wave aif aiff m4a m4b mp4 aac ogg oga opus wma ape wv mpc alac tta dsf dff ac3".split())
 FIELDS = ("artist", "title", "album", "track")
 
 
@@ -103,9 +103,8 @@ def apply_cues(root, tracks, sidecars):
 def inspect_folder(root):
     tracks, sidecars = [], []
     formats = Counter()
-    for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.name.startswith(("._", ".DS_Store")):
-            continue
+    active, skipped = inventory(root)
+    for path in active:
         rel = path.relative_to(root).as_posix()
         fmt = path.suffix.lower().lstrip(".")
         if fmt not in AUDIO:
@@ -123,9 +122,6 @@ def inspect_folder(root):
             item.update(route="review", reason="extension_mismatch", extension_mismatch=True)
         if item.get("chapters", 0) > 1:
             item["route"] = "split"
-        genre = item.get("genre", "")
-        if re.fullmatch(r"pack_(?:0[1-9]|1[012])\.\d\d", genre):
-            item["pack"] = genre
         loose = "different" in {normal(s) for s in (Path(root.name) / rel).parent.parts}
         required = ("artist", "title") if loose else FIELDS
         item["missing"] = [k for k in required if not item.get(k)]
@@ -135,7 +131,8 @@ def inspect_folder(root):
             item.update(route="review", reason="long_recording")
         if "error" not in item and item["route"] != "split" and item.get("reason") != "long_recording":
             suggest_tags(root.name, Path(item["path"]), item)
-    return {"source": root.name, "warnings": warnings, "formats": formats, "tracks": tracks, "sidecars": sidecars}
+    return {"source": root.name, "warnings": warnings, "formats": formats,
+            "tracks": tracks, "sidecars": sidecars, "skipped": skipped}
 
 
 def candidate(track, key):
@@ -162,8 +159,8 @@ def group_releases(root, tracks):
     groups = defaultdict(list)
     for item in tracks:
         folder = Path(item["path"]).parent
-        disc_dir = re.fullmatch(r"(?:cd|disc|disk)[ _-]*0*(\d+)", folder.name, re.I)
-        release = folder.parent if disc_dir else folder
+        disc_dir = DISC.fullmatch(folder.name)
+        release = release_dir(item["path"])
         disc = disc_dir[1] if disc_dir else item.get("disc", "1").split("/")[0]
         groups[release].append((disc, item))
     releases = []
@@ -224,8 +221,6 @@ def check_archive(root, archive, tracks):
                 item["archive"] = "absent"
             elif filecmp.cmp(root / path, other, shallow=False):
                 item["archive"] = "identical"
-                if item["route"] == "update" and "pack" in item:
-                    item["route"] = "archived"
             else:
                 item["archive"] = "different"
         except OSError as exc:
@@ -269,7 +264,7 @@ def artist_review(tracks, library):
     groups = {}
     for item in tracks:
         evidence = item.pop("artist_evidence", None)
-        if evidence is None or item["route"] == "archived":
+        if evidence is None:
             continue
         # Never pool tracks with no artist evidence across unrelated releases.
         key = (Path(item["path"]).parent, tuple(evidence.items()))
@@ -302,7 +297,8 @@ def summarise(report):
         "name_conflicts": sum("name_conflicts" in t for t in tracks),
         "suggested": Counter(k for t in tracks for k in t.get("suggestions", {})),
         "missing": Counter(field for t in tracks for field in t.get("missing", [])),
-        "packs": Counter(t["pack"] for t in tracks if "pack" in t),
+        "skipped_files": sum(r["files"] for r in report["skipped"]),
+        "skipped_releases": len(report["skipped"]),
         "archive": Counter(t["archive"] for t in tracks if "archive" in t),
     }
 

@@ -5,6 +5,8 @@ description: Inspect any local folder of music before cataloguing, including loo
 
 # Inspect incoming music
 
+Skip a release when any Genre or Composer starts with `pack_` or `wow_`, including its numbered disc folders. Use only active tracks in a fresh inspection. Report skipped counts separately and leave marked releases untouched. If the entire folder is marked, finish without further analysis. Use the swing-music skill for a request to process files through confirmation cards.
+
 Use the folder supplied by the user as the scan root. Accept a single album, a flat folder or a nested collection at any readable location. Expand `~` and resolve relative paths against the caller’s working directory. Keep spaces and Unicode intact. No special layout, archive, catalogue or previous report is required.
 
 Resolve this SKILL.md through symlinks. Set `repo` to the checkout three directories above the skill folder. Use its virtual environment or a Python interpreter with the project dependencies. Run from any working directory. For example, with `input` set to the requested folder and `report` to a fresh JSON path outside it:

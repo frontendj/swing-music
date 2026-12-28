@@ -37,6 +37,9 @@ def main():
     if not isinstance(data, dict) or "artist_review" not in data or "tracks" not in data:
         parser.error("Provide a music folder or an inspection report with artist evidence")
 
+    if "skipped" not in data:
+        parser.error("This report predates the processed-release check. Inspect the folder again.")
+
     tracks = {t["path"]: t for t in data["tracks"]}
     for group in data["artist_review"]:
         paths = [p for p in group["paths"] if args.path_filter.casefold() in p.casefold()]

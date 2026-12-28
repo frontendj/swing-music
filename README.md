@@ -4,25 +4,55 @@ Turn **any folder of uncategorised music** into a complete archive of releases a
 
 The input is music you already have on disk. A batch might contain a ripped CD, a downloaded album, a live recording, loose tracks or a mix of all four. Point the scanner at the folder as it is. Keep any CUE sheets, artwork and disc folders alongside the audio. Filenames can help even when tags are empty.
 
-**Available today** — scan a batch, build a reference catalogue and review artist credits. The tools leave the music untouched. The rest of the workflow describes how to prepare, archive and select tracks manually or with other tools.
+## Set up once
 
-[Set up the tools](#set-up-the-tools) · [Example prompts](#example-prompts) · [Command line](#run-the-scanner-directly)
+Clone [swing-music](https://github.com/frontendj/swing-music) and run this command from the repository root.
+
+```sh
+./setup
+```
+
+On macOS, the script uses [Homebrew](https://brew.sh/) to install missing Python or [FFmpeg](https://formulae.brew.sh/formula/ffmpeg) tools. If you manage packages yourself, install Python 3.10+ and FFmpeg with `ffprobe` and the `libmp3lame` encoder first. The full workflow uses FFmpeg for conversion, splitting and playback checks. A metadata-only scan needs just Python and Mutagen.
+
+The script creates a local `.venv`, installs the Python dependencies and links the [skills](.agents/skills/) into `~/.agents/skills/`. Keep the checkout in place. Running setup again checks the installation and adds any new skills.
+
+## Process a folder
+
+Use one prompt in your agent. Replace the path with any music folder.
+
+```text
+$swing-music Process ~/Downloads/music
+```
+
+[The workflow skill](.agents/skills/swing-music/SKILL.md) inspects the folder, reviews credits and shows one card per action. You can **Approve**, **Change**, **Skip** or **Stop**. One decision can cover a whole batch of similar files. Approval applies only to the displayed action. Each new action needs a new decision.
+
+> **Correct extensions · 102 files across 3 albums**
+>
+> All 102 files contain MP3 audio. Copy them from `~/Downloads/music` to `~/Downloads/music-prepared` without re-encoding. Keep the originals in place.
+>
+> `01. Ambrose - Embassy Stomp.flac` → `01. Ambrose - Embassy Stomp.mp3`
+>
+> **Approve** · **Change** · **Skip** · **Stop**
+
+The [preparation helper](prepare.py) previews extension corrections, splits, conversions and filing with tags. It checks the approved plan again before creating copies in a new folder. It verifies duration and decodes the outputs. Conversion and splitting leave artwork with the source. The skill handles artwork and archive copies separately. You decide which performances to keep.
 
 ## How a batch moves through the collection
 
 ```mermaid
 flowchart TD
-    input["Any folder of uncategorised music"] --> inspect["Inspect files, tags and duplicates"]
-    inspect -->|Whole disc| split["Split into tracks"]
+    input["Any folder of uncategorised music"] --> marked{"pack_ or wow_ in Genre or Composer?"}
+    marked -->|Yes| skip["Leave the release untouched"]
+    marked -->|No| inspect["Inspect files, tags and duplicates"]
+    inspect -->|Uncertain format or timing| review["Review evidence and confirm any repairs"]
+    review -->|Prepared tracks| organise
+    inspect -->|Whole disc| split["Split into MP3 tracks"]
     inspect -->|Other formats| convert["Convert to MP3"]
-    split -->|If needed| convert
     split -->|MP3| organise["Review credits and organise releases"]
     inspect -->|MP3 tracks| organise
     convert --> organise
     organise --> tag["Tag and rename tracks"]
     tag --> archive["Copy and verify the full release"]
     archive --> listen["Listen to working copies"]
-    inspect -->|Already archived| listen
     listen -->|Keep| picks["Collect DJ picks in one folder"]
     listen -->|Pass| retained["Keep the archive copy"]
 ```
@@ -31,7 +61,9 @@ A single MP3 can go straight to credit review. A whole-disc FLAC with a CUE shee
 
 ### 1. Inspect the batch
 
-Run [`$swing-inspect`](.agents/skills/swing-inspect/SKILL.md) or the [command-line scanner](#run-the-scanner-directly). The scanner suggests a route for each file. It also groups releases, checks numbering within discs and lists accompanying files.
+**One marked track protects its whole release.** The scanner checks Genre and Composer for a `pack_` or `wow_` prefix, ignoring case. A release is the containing folder together with its numbered disc folders. A flat folder counts as one release, even if some tracks have no tags. Other albums in the same batch remain eligible. Skipped releases get no credit review, duplicate checks, decoding or action cards.
+
+The workflow uses the [inspection skill](.agents/skills/swing-inspect/SKILL.md) and the [command-line scanner](#run-the-scanner-directly). The scanner suggests a route for each file. It also groups releases, checks numbering within discs and lists accompanying files.
 
 | Route | What to do next |
 | --- | --- |
@@ -39,11 +71,10 @@ Run [`$swing-inspect`](.agents/skills/swing-inspect/SKILL.md) or the [command-li
 | `convert` | Convert the individual non-MP3 track. Verify duration, audio, tags and artwork before setting the source aside. |
 | `update` | Review the MP3’s identity, folder and filename. |
 | `review` | Check extension mismatches, read or decode problems, or recordings of at least 30 minutes without clear track markers. A long live performance may be one track. |
-| `archived` | A track with a pack label in Genre matches the archive byte for byte at the same relative path. Check whether it still needs a listen. |
 
 ### 2. Decide how to file each performance
 
-The scanner collects evidence. [`$swing-credits`](.agents/skills/swing-credits/SKILL.md) compares that evidence with earlier filing choices and proposes an Artist and Comment. Review uncertain decisions once per lineup. A compilation or concert tape can contain several.
+The scanner collects evidence. The [credit review skill](.agents/skills/swing-credits/SKILL.md) compares that evidence with earlier filing choices and proposes an Artist and Comment. Review uncertain decisions once per lineup. A compilation or concert tape can contain several.
 
 These swing-era recordings illustrate three ways to choose the name you’ll search for.
 
@@ -91,48 +122,12 @@ Build filenames from the reviewed tags. Replace path-sensitive characters such a
 2. **Listen to the working copies.** Choose the performances you want for DJ use. Keep selections grouped by release until the listening pass is complete. The archive retains every track.
 3. **Collect the picks.** Preview the filenames in one flat folder. Check collisions against both existing picks and the new batch. Two takes can share a title, artist and track number. Preserve distinct performances and check playlist paths before moving files.
 
-## Set up the tools
-
-From the repository root, create a Python environment and install the dependencies. FFmpeg is optional for full audio checks.
-
-```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-```
-
-To use the skills in an agent, run `python scripts/install_skills.py`. This links the repository’s [skills](.agents/skills/) into `~/.agents/skills/`. Keep the checkout in place. Edits take effect through the links. Rerun the installer when adding skills.
-
-## Example prompts
-
-Give either skill any readable music folder, including a single album or a directory of loose tracks. Relative paths start in your current working directory. Archive and library comparisons are optional.
-
-**First look at a mixed folder**
-
-> $swing-inspect Scan "~/Music/Incoming" and group the results by release. Which albums need splitting, which tracks need conversion, and which files are ready for tagging?
-
-**Recover clues from filenames**
-
-> $swing-inspect Look at "~/Music/Incoming/Loose tracks". Show missing tags beside suggestions from filenames and folders. Flag conflicts and leave uncertain recording years blank.
-
-**Review credits straight from a folder**
-
-> $swing-credits Review "~/Downloads/music" using only the files in that folder. Group tracks by lineup and show which credits come from filenames rather than tags.
-
-**Review a collaboration**
-
-> $swing-credits Review the 1937 recording of “Rose Room” in the last inspection report. How have I filed Dicky Wells and Bill Coleman together before? Suggest Artist and Comment values and flag any conflicting credits.
-
-**Check a batch against an existing collection**
-
-> $swing-inspect Compare "~/Music/Incoming" with "~/Music/Archive" and the library catalogue at "catalog.json". Run a full decode check. Separate identical archive copies from possible library matches that need listening.
-
 ## Run the scanner directly
 
-The command line works independently of the skills. With the virtual environment active, run
+The command line works independently of the skills. From the checkout root run
 
 ```sh
-python -m swing inspect "/path/to/incoming" --out reports/inspection.json
+./.venv/bin/python -m swing inspect "/path/to/incoming" --out reports/inspection.json
 ```
 
 Replace the paths in these commands with your own. Choose a fresh report filename outside the input and archive folders. Without `--out`, the JSON goes to standard output. A summary goes to standard error.
@@ -140,21 +135,22 @@ Replace the paths in these commands with your own. Choose a fresh report filenam
 For an existing DJ library, build a reference catalogue of its MP3s, then compare an incoming batch. You can use `--catalog`, `--archive` and `--decode` independently.
 
 ```sh
-python catalog_mp3.py "/path/to/dj-library" --out catalog.json
+./.venv/bin/python catalog_mp3.py "/path/to/dj-library" --out catalog.json
 
-python -m swing inspect "/path/to/incoming" \
+./.venv/bin/python -m swing inspect "/path/to/incoming" \
   --catalog catalog.json \
   --archive "/path/to/archive" \
   --decode \
   --out reports/comparison.json
 ```
 
-The catalogue stores relative paths, tags, durations and read errors. Rebuilding it refreshes the output file. Without `--out`, the catalogue builder writes `catalog.json` in the scanned folder. The repository ignores its root `catalog.json` and the `reports/` directory.
+The reference catalogue intentionally includes previously tagged music so it can inform new filing decisions. It stores relative paths, tags, durations and read errors. Rebuilding it refreshes the output file. Without `--out`, the catalogue builder writes `catalog.json` in the scanned folder. The repository ignores its root `catalog.json` and the `reports/` directory.
 
 ## Read the inspection report
 
 | Question | Where to look |
 | --- | --- |
+| What did the scanner skip? | `skipped` lists each release, its first marker and its audio file count. `summary.skipped_files` and `summary.skipped_releases` are separate from the active `summary.files` count. |
 | What needs work? | Start with `summary`, `warnings` and `releases`. Check each track’s `route` and any numbering gaps. |
 | Does the extension match? | `formats` counts extensions. A file containing MP3 audio under another suffix is flagged as `extension_mismatch`. Review the name before considering conversion. |
 | Which values came from names? | `missing` describes absent embedded fields. `suggestions` identifies filename or folder evidence. `name_conflicts` preserves disagreements. Embedded values take priority. |
