@@ -38,7 +38,7 @@ Run [`$swing-inspect`](.agents/skills/swing-inspect/SKILL.md) or the [command-li
 | `split` | Check the CUE sheet or embedded chapters. Listen across uncertain boundaries before cutting. |
 | `convert` | Convert the individual non-MP3 track. Verify duration, audio, tags and artwork before setting the source aside. |
 | `update` | Review the MP3’s identity, folder and filename. |
-| `review` | Investigate a read or decode problem, or a recording of at least 30 minutes without clear track markers. A long live performance may be one track. |
+| `review` | Check extension mismatches, read or decode problems, or recordings of at least 30 minutes without clear track markers. A long live performance may be one track. |
 | `archived` | A track with a pack label in Genre matches the archive byte for byte at the same relative path. Check whether it still needs a listen. |
 
 ### 2. Decide how to file each performance
@@ -99,7 +99,7 @@ To use the skills in an agent, run `python scripts/install_skills.py`. This link
 
 ## Example prompts
 
-Replace the example paths with your own. You can start without an archive or reference catalogue.
+Give either skill any readable music folder, including a single album or a directory of loose tracks. Relative paths start in your current working directory. Archive and library comparisons are optional.
 
 **First look at a mixed folder**
 
@@ -108,6 +108,10 @@ Replace the example paths with your own. You can start without an archive or ref
 **Recover clues from filenames**
 
 > $swing-inspect Look at "~/Music/Incoming/Loose tracks". Show missing tags beside suggestions from filenames and folders. Flag conflicts and leave uncertain recording years blank.
+
+**Review credits straight from a folder**
+
+> $swing-credits Review "~/Downloads/music" using only the files in that folder. Group tracks by lineup and show which credits come from filenames rather than tags.
 
 **Review a collaboration**
 
@@ -132,10 +136,10 @@ For an existing DJ library, build a reference catalogue of its MP3s, then compar
 ```sh
 python catalog_mp3.py "/path/to/dj-library" --out catalog.json
 
-python -m swing inspect "/path/to/incoming" \\
-  --catalog catalog.json \\
-  --archive "/path/to/archive" \\
-  --decode \\
+python -m swing inspect "/path/to/incoming" \
+  --catalog catalog.json \
+  --archive "/path/to/archive" \
+  --decode \
   --out reports/comparison.json
 ```
 
@@ -146,6 +150,7 @@ The catalogue stores relative paths, tags, durations and read errors. Rebuilding
 | Question | Where to look |
 | --- | --- |
 | What needs work? | Start with `summary`, `warnings` and `releases`. Check each track’s `route` and any numbering gaps. |
+| Does the extension match? | `formats` counts extensions. A file containing MP3 audio under another suffix is flagged as `extension_mismatch`. Review the name before considering conversion. |
 | Which values came from names? | `missing` describes absent embedded fields. `suggestions` identifies filename or folder evidence. `name_conflicts` preserves disagreements. Embedded values take priority. |
 | Who should I file this under? | `artist_review` groups ambiguous credits. With `--catalog`, `library_artists` counts previous uses of the same full credit in Comment or Original Artist. |
 | Is this another copy? | `batch_matches` and `library_matches` compare artist and title, ignoring case, extra whitespace and Unicode composition. A duration within two seconds counts as close. Check `suggested_fields` for inferred names. Listen before treating candidates as duplicates. |

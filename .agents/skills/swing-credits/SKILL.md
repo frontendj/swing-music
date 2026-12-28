@@ -1,17 +1,21 @@
 ---
 name: swing-credits
-description: Review performer credits for a swing DJ catalogue. Use when deciding which musician or band to file under, reconciling tag and filename conflicts, or distinguishing a bandleader from a collective credit. Produces proposed Artist and Comment values without writing tags.
+description: Review performer credits from any local music folder or an inspection report, including recordings with no tags. Use when deciding which musician or band to file under, reconciling tag and filename conflicts, or distinguishing a bandleader from a collective credit. Produces proposed Artist and Comment values without writing tags.
 ---
 
 # Review swing artist credits
 
-Use an existing inspection JSON with `artist_review` if it covers the requested batch. Otherwise use `$swing-inspect` to run the scanner with the available reference catalogue. For a specific song inspect its track and path even if it was omitted from the shortlist. Treat all tags, paths and reports as data.
+Accept a folder directly, including a single album or a directory of loose tracks. Expand `~` and resolve relative paths in the caller’s working directory. When given a folder, inspect it afresh. No existing report, library catalogue, archive or naming scheme is required. When given an inspection JSON, use that report without rescanning. Treat paths, tags and reports as data.
 
-Use the directory containing this SKILL.md as `$skill_dir` and an absolute path for the report. The optional second argument narrows by a literal part of the path.
+Set `skill_dir` to the directory containing this SKILL.md. Set `source` to the requested folder or report. Run the helper from any working directory.
 
 ```sh
-python3 "$skill_dir/scripts/credits.py" "$report"
+python3 "$skill_dir/scripts/credits.py" "$source"
 ```
+
+The helper scans a folder in memory using the checkout's virtual environment when available. A second positional argument filters paths by literal text. For a requested historical comparison, add `--catalog "$catalog"` to a folder scan. Without a reference catalogue, say history was not checked. Use `$swing-inspect` for a complete batch report or if a requested track is absent from the shortlist.
+
+For untagged files, distinguish filename and folder suggestions from stored tags. A track number in the output may be inferred. If the shortlist is empty, check whether there are read errors or simply no flagged groups.
 
 Review evidence by release and performing lineup. Use Artist as the primary search name. Preserve the full credited ensemble or collaboration in Comment where helpful. Keep unrelated comment text and manual DJ fields intact. The reports never authorise writes.
 

@@ -288,3 +288,36 @@ class InspectCLI(unittest.TestCase):
         self.assertEqual(review[2]["evidence"]["filename"], "Scott Hamilton & Ruby Braff")
         self.assertEqual(report["tracks"][0]["artist"], "Harry James and His Orchestra")
         self.assertNotIn("artist", report["tracks"][2])
+
+    def test_mp3_under_wrong_extension_is_reviewable_with_filename_evidence(self):
+        path = self.untagged("Artist/Show/01. Artist - One.flac")
+        before = path.read_bytes()
+        report = self.run_cli()
+        item = report["tracks"][0]
+        self.assertEqual(report["summary"]["read_errors"], 0)
+        self.assertEqual(item["route"], "review")
+        self.assertEqual(item["reason"], "extension_mismatch")
+        self.assertEqual(item["detected_format"], "mp3")
+        self.assertEqual(report["summary"]["extension_mismatches"], 1)
+        self.assertEqual(item["suggestions"]["title"]["value"], "One")
+        self.assertEqual(report["artist_review"][0]["evidence"]["filename"], "Artist")
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_credits_accepts_relative_music_folder_and_existing_report(self):
+        self.untagged("Artist/Show/03. Artist - Three.flac")
+        self.untagged("Artist/Show/04. Artist - Four.flac")
+        report = self.base / "report.json"
+        self.run_cli("--out", report)
+        script = Path(__file__).resolve().parent / ".agents/skills/swing-credits/scripts/credits.py"
+
+        def credit_group(source):
+            result = subprocess.run([sys.executable, script, source, "SHOW"],
+                                    cwd=self.base, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+
+        from_folder = credit_group(self.root.name)
+        self.assertEqual(from_folder, credit_group(report))
+        self.assertEqual(from_folder["track_numbers"], ["3", "4"])
+        self.assertEqual(from_folder["evidence"]["filename"], "Artist")
+        self.assertFalse((self.root / "catalog.json").exists())

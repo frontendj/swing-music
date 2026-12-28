@@ -242,7 +242,7 @@ def iter_mp3s(root: Path) -> list[Path]:
     return files
 
 
-def extract_track(path: Path, root: Path) -> dict:
+def extract_track(path: Path, root: Path, *, audio=None) -> dict:
     rel = path.relative_to(root).as_posix()
     record: dict = {
         "path": rel,
@@ -250,7 +250,8 @@ def extract_track(path: Path, root: Path) -> dict:
         "folder": path.parent.relative_to(root).as_posix() if path.parent != root else "",
     }
 
-    audio = MutagenFile(path, easy=False)
+    if audio is None:
+        audio = MutagenFile(path, easy=False)
     if audio is None:
         raise RuntimeError("unrecognised file")
 

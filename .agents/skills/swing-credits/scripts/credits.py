@@ -1,26 +1,61 @@
-"""Print one compact record per credit group from an inspection JSON."""
+"""Print one compact record per credit group from a music folder or inspection JSON."""
 
 import argparse
 import json
+import subprocess
+import sys
 from pathlib import Path
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("report", type=Path)
-parser.add_argument("path_filter", nargs="?", default="")
-args = parser.parse_args()
-data = json.loads(args.report.read_text(encoding="utf-8"))
-if "artist_review" not in data:
-    parser.error("Run swing inspect again to include artist evidence")
 
-tracks = {t["path"]: t for t in data["tracks"]}
-for group in data["artist_review"]:
-    paths = [p for p in group["paths"] if args.path_filter.casefold() in p.casefold()]
-    if not paths:
-        continue
-    print(json.dumps({
-        "folder": str(Path(paths[0]).parent),
-        "track_numbers": [tracks[p].get("track", "").split("/")[0] for p in paths],
-        "example": Path(paths[0]).name,
-        "evidence": group["evidence"],
-        "library_artists": group["library_artists"],
-    }, ensure_ascii=False))
+def read_source(source, catalog, parser):
+    if source.is_dir():
+        repo = Path(__file__).resolve().parents[4]
+        python = repo / ".venv" / "bin" / "python"
+        cmd = [python if python.is_file() else sys.executable,
+               repo / "swing.py", "inspect", source.resolve()]
+        if catalog:
+            cmd.extend(["--catalog", catalog.expanduser().resolve()])
+        result = subprocess.run(cmd, stdout=subprocess.PIPE)
+        if result.returncode:
+            raise SystemExit(result.returncode)
+        return json.loads(result.stdout)
+    if catalog:
+        parser.error("--catalog is for a music folder. An existing report contains its own comparisons.")
+    try:
+        return json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        parser.error(f"Expected a music folder or inspection JSON: {exc}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path, help="Music folder or inspection JSON")
+    parser.add_argument("path_filter", nargs="?", default="")
+    parser.add_argument("--catalog", type=Path, help="Optional DJ catalogue for a folder scan")
+    args = parser.parse_args()
+    data = read_source(args.source.expanduser(), args.catalog, parser)
+    if not isinstance(data, dict) or "artist_review" not in data or "tracks" not in data:
+        parser.error("Provide a music folder or an inspection report with artist evidence")
+
+    tracks = {t["path"]: t for t in data["tracks"]}
+    for group in data["artist_review"]:
+        paths = [p for p in group["paths"] if args.path_filter.casefold() in p.casefold()]
+        if not paths:
+            continue
+        numbers = []
+        for path in paths:
+            track = tracks[path]
+            hint = track.get("suggestions", {}).get("track", {})
+            number = track.get("track") or hint.get("value", "")
+            numbers.append(number.split("/")[0])
+        print(json.dumps({
+            "folder": str(Path(paths[0]).parent),
+            "track_numbers": numbers,
+            "example": Path(paths[0]).name,
+            "evidence": group["evidence"],
+            "library_artists": group["library_artists"],
+        }, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

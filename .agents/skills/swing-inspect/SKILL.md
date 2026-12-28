@@ -1,21 +1,24 @@
 ---
 name: swing-inspect
-description: Inspect a batch of swing or jazz recordings before cataloguing. Run the local read-only scanner to identify splits, conversions, missing tags, potential duplicates, archival coverage and artist decisions. Use when the user wants to assess incoming music or plan its next processing steps.
+description: Inspect any local folder of music before cataloguing, including loose downloads, untagged tracks and nested albums. Run the local read-only scanner to identify splits, conversions, missing tags, potential duplicates, archival coverage and artist decisions. Use when the user wants to assess incoming music or plan its next processing steps.
 ---
 
 # Inspect incoming music
 
-Resolve the input directory from the request. Resolve this SKILL.md file through any symbolic link. Use the directory containing `.agents/skills/swing-inspect/SKILL.md` as the repository root (three levels above the skill folder). Resolve relative user paths before changing working directory. Use the repository’s virtual environment if available, or a Python interpreter with the dependencies in requirements.txt. Run from the repository root with absolute input and comparison paths.
+Use the folder supplied by the user as the scan root. Accept a single album, a flat folder or a nested collection at any readable location. Expand `~` and resolve relative paths against the caller’s working directory. Keep spaces and Unicode intact. No special layout, archive, catalogue or previous report is required.
+
+Resolve this SKILL.md through symlinks. Set `repo` to the checkout three directories above the skill folder. Use its virtual environment or a Python interpreter with the project dependencies. Run from any working directory. For example, with `input` set to the requested folder and `report` to a fresh JSON path outside it:
 
 ```sh
-.venv/bin/python -m swing inspect "$input" --out "$report"
+"$repo/.venv/bin/python" "$repo/swing.py" inspect "$input" --out "$report"
 ```
 
-Choose a new JSON path under the repository's ignored `reports/` folder. Add applicable options.
+Prefer the ignored `reports/` directory in the checkout when it is outside the scan and comparison roots. If the user only wants a summary, omit `--out` to read the JSON from stdout. Never write into the music folder. Keep a report tied to the exact folder scanned, even when several folders share a name.
 
-- `--catalog catalog.json` when the existing local DJ catalogue is relevant and available. Check its source and age. Mention if comparison was skipped.
-- `--archive "$archive"` when a separate matching archive is known. For an incoming `_0_UPDATE` folder, check for sibling `_4_TO_ARCHIVE`. Comparisons use matching relative paths only.
-- `--decode` for full audio checks with FFmpeg. Otherwise describe the check as a metadata scan. Never rerun with destructive flags.
+- Start with the supplied folder alone. Add `--catalog "$catalog"` or `--archive "$archive"` for a requested comparison using an explicitly identified reference. Never assume a sibling archive or silently compare against an unrelated library.
+- Use `--decode` for full audio checks with FFmpeg. Otherwise describe the result as a metadata scan.
+- Distinguish filename extensions from audio formats. For `extension_mismatch`, report both. An MP3 with another suffix needs an extension review, not another lossy encode. Keep the original files unchanged.
+- If no files were read, distinguish an empty folder from an inaccessible path or unsupported formats. Report failed reads separately from missing tags.
 
 Read the report selectively. Start with `summary`, formats and warnings. Group remaining work by release and separate possible matches from byte-identical archive copies. A pack label or archive copy says nothing about listening status. Missing years can be intentional for reissues. Track `missing` describes embedded data. Treat `suggestions` as hypotheses even when names match the library. A filename can also be wrong.
 

@@ -12,7 +12,8 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from mutagen import File
+from mutagen import File, MutagenError
+from mutagen.mp3 import MP3, EasyMP3
 
 from catalog_mp3 import extract_track
 from name_hints import suggest_tags
@@ -22,16 +23,31 @@ FIELDS = ("artist", "title", "album", "track")
 
 
 def read_track(path, root):
-    if path.suffix.lower() == ".mp3":
-        raw = extract_track(path, root)
-        if not raw.get("duration_seconds"):
-            raise ValueError("No playable duration")
-        return {k: raw[k] for k in (*FIELDS, "year", "disc", "track_total",
-                                    "genre", "composer", "duration_seconds", "chapters", "comment") if k in raw}
-
-    audio = File(path, easy=True)
+    is_mp3 = path.suffix.lower() == ".mp3"
+    try:
+        audio = File(path, easy=not is_mp3)
+    except MutagenError as original:
+        # An extension such as .flac can outweigh MPEG frames in format detection.
+        if is_mp3:
+            raise
+        try:
+            audio = MP3(path)
+        except MutagenError:
+            raise original
     if audio is None or not getattr(audio.info, "length", 0):
         raise ValueError("Unknown or unreadable audio format")
+    if isinstance(audio, MP3) and audio.info.layer == 3:
+        if not is_mp3:
+            # Require reliable MPEG frame headers and read native ID3 fields.
+            if audio.info.sketchy:
+                raise ValueError("Uncertain MPEG audio format")
+            if isinstance(audio, EasyMP3):
+                audio = MP3(path)
+        raw = extract_track(path, root, audio=audio)
+        fields = (*FIELDS, "year", "disc", "track_total", "genre", "composer",
+                  "duration_seconds", "chapters", "comment")
+        return {"detected_format": "mp3", **{k: raw[k] for k in fields if k in raw}}
+
     tags = audio.tags or {}
     track = {"duration_seconds": round(audio.info.length, 3)}
     chapters = getattr(audio, "chapters", None)
@@ -103,6 +119,8 @@ def inspect_folder(root):
         except Exception as exc:
             item.update(route="review", error=str(exc))
             continue
+        if item.get("detected_format") == "mp3" and fmt != "mp3":
+            item.update(route="review", reason="extension_mismatch", extension_mismatch=True)
         if item.get("chapters", 0) > 1:
             item["route"] = "split"
         genre = item.get("genre", "")
@@ -115,7 +133,7 @@ def inspect_folder(root):
     for item in tracks:
         if item.get("duration_seconds", 0) >= 30 * 60 and item["route"] != "split":
             item.update(route="review", reason="long_recording")
-        if "error" not in item and item["route"] not in ("split", "review"):
+        if "error" not in item and item["route"] != "split" and item.get("reason") != "long_recording":
             suggest_tags(root.name, Path(item["path"]), item)
     return {"source": root.name, "warnings": warnings, "formats": formats, "tracks": tracks, "sidecars": sidecars}
 
@@ -186,7 +204,7 @@ def check_decode(root, tracks):
                 if options:
                     item.update(route="review", reason="format_detection")
                 return
-            if path.suffix.lower() != ".mp3":
+            if item.get("detected_format") != "mp3" and path.suffix.lower() != ".mp3":
                 break
         message = result.stderr.decode(errors="replace").replace(str(path), item["path"])
         item.update(route="review", decode="failed", decode_error=message[:400])
@@ -271,6 +289,7 @@ def summarise(report):
         "releases": Counter(r["kind"] for r in report["releases"]),
         "numbering_issues": sum(bool(r["numbering"]) for r in report["releases"]),
         "batch_match_groups": len(report["batch_matches"]),
+        "extension_mismatches": sum(bool(t.get("extension_mismatch")) for t in tracks),
         "read_errors": sum("error" in t for t in tracks),
         "files": len(tracks),
         "decode": Counter(t["decode"] for t in tracks if "decode" in t),
