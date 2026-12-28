@@ -36,7 +36,17 @@ class Prepare(unittest.TestCase):
             self.assertNotIn("Traceback", result.stderr)
             return
         self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout)
+        result = json.loads(result.stdout)
+        if result["applied"]:
+            self.assertNotIn("confirmation", result)
+        else:
+            question, = result["confirmation"]["questions"]
+            self.assertEqual(question["options"], ["Approve", "Change", "Skip", "Stop"])
+            self.assertIn(result["source"], question["title"])
+            self.assertIn(result["destination"], question["title"])
+            self.assertNotIn(result["token"], question["title"])
+            self.assertFalse(Path(self.data["destination"]).exists())
+        return result
 
     def test_preview_only_then_approval_for_exact_plan(self):
         preview = self.command()
@@ -77,7 +87,11 @@ class Prepare(unittest.TestCase):
         self.data["files"][0]["input"] = wrong.name
         self.command(ok=False)
         self.data["action"] = "fix_extension"
-        self.command("--approve", self.command()["token"])
+        preview = self.command()
+        title = preview["confirmation"]["questions"][0]["title"]
+        self.assertIn("without re-encoding", title)
+        self.assertIn(".mp3", title)
+        self.command("--approve", preview["token"])
         self.assertEqual(wrong.read_bytes(), (self.dest / "one.mp3").read_bytes())
 
     def test_rejects_unsafe_destinations(self):

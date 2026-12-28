@@ -1,6 +1,6 @@
 ---
 name: swing-music
-description: Process any local music folder from intake through MP3 preparation, filing, tagging, archive and DJ selection. Use for a complete cataloguing request or to continue a batch. Skip processed releases and present one confirmation card per proposed action.
+description: Process any local music folder from intake through MP3 preparation, filing, tagging, archive and DJ selection. Use for a complete cataloguing request or to continue a batch. Skip processed releases and use the interactive question tool to confirm each proposed action.
 ---
 
 # Process a music folder
@@ -15,21 +15,22 @@ Follow the adjacent swing-inspect skill. Inspect the requested folder afresh and
 
 Group active tracks by release and action. Continue automatically through read-only steps. Never ask the user to invoke another skill. Use the adjacent swing-credits skill on the fresh report to resolve lineups. Keep the original filename evidence when reviewing prepared copies.
 
-## Confirm one action at a time
+## Open a confirmation card before each action
 
-Prepare a preview before asking. Group identical decisions across tracks. Separate different operations and uncertain cases. Show one concise card using the client's interactive choice tool when available, otherwise use a Markdown card and wait for a reply. Include the actual paths and effects, for example
+The preview is complete only after you ask the user. Group identical decisions, separate different operations and keep one question pending at a time.
 
-> **Correct extensions · 102 files across 3 albums**
->
-> These files contain MP3 audio under a .flac extension. Copy the audio unchanged.
->
-> **From** ~/Downloads/music → **To** ~/Downloads/music-prepared
->
-> **Example** 01. Ambrose - Embassy Stomp.flac → 01. Ambrose - Embassy Stomp.mp3
->
-> Originals stay in place. No re-encoding.
+1. For extension fixes, conversion, splitting and tagging, run [the preview command](references/actions.md). Use the returned `confirmation` object. For archive and pick copies, build the same question with the proposed action, counts, source, destination and effect on originals.
+2. Show the plan link, one example and any consequential settings or uncertainties in a short update. **Immediately invoke `functions.request_user_input_async` with the `confirmation` object as the tool arguments.** This is a real tool call. A status message such as “Awaiting approval”, a plan link, a printed JSON object or a final answer cannot open the card. Do not use a shell permission prompt for this decision.
+3. The tool returns immediately. Wait for the matching user reply, using the host's wait facility if available. Never treat the tool acknowledgment, preselection, silence, elapsed time or initial processing request as approval. Do not send a duplicate question or end the workflow with a pending status.
+4. If the host lacks that tool, use its equivalent interactive choice tool. Only if no interactive question can be displayed, explicitly state that clickable choices are unavailable and ask in chat. Include the question, paths and all four choices. For example
 
-Offer **Approve**, **Change**, **Skip** and **Stop**. Wait for an explicit answer. Only Approve authorises the displayed action. Change revises and previews again. Skip leaves this group alone and advances independent work. Stop ends the batch. Never interpret silence, a default option, the initial request or approval of another card as consent. Keep only one card pending. If paths, evidence, scope or settings change, show a fresh preview.
+> **Copy 102 files with corrected .mp3 extensions without re-encoding?**
+>
+> `~/Downloads/music` → `~/Downloads/music-prepared`. Originals stay in place.
+>
+> Reply **Approve**, **Change**, **Skip** or **Stop**.
+
+**Approve** authorises only the displayed plan. Use its original token. **Change** collects revisions and requires a fresh preview and question. **Skip** leaves this group untouched and advances independent work. **Stop** ends the batch. If the plan or inputs change, obtain a new decision. When resuming after a missing card, revalidate the existing plan by previewing it again and ask the question before applying anything.
 
 ## Advance the batch
 

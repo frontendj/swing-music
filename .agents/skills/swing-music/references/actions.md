@@ -26,7 +26,9 @@ Run the preview with the checkout and plan paths set.
 "$repo/.venv/bin/python" "$repo/prepare.py" "$plan"
 ```
 
-Use the returned counts, settings, source, destination and example for the card. Link the full plan for review. Retain the preview token internally. **Only after the user approves this card** run
+When `applied` is false, link the plan, give an example and explain any settings that need review. Keep `token` private. **Call `functions.request_user_input_async` now with the preview’s `confirmation` value** following the [confirmation steps](../SKILL.md#open-a-confirmation-card-before-each-action). Printing the preview cannot open the interactive question. Wait for the answer.
+
+**Only after the user approves this card** run
 
 ```sh
 "$repo/.venv/bin/python" "$repo/prepare.py" "$plan" --approve "$token"

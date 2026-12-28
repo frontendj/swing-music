@@ -130,6 +130,24 @@ def preview(plan):
     return card, jobs
 
 
+def confirmation(card):
+    """Build the choice prompt for the host. Only the host can display it."""
+    n, m = card["inputs"], card["outputs"]
+    inputs = f"{n} file" if n == 1 else f"{n} files"
+    outputs = f"{m} MP3" if m == 1 else f"{m} MP3s"
+    action = card["action"]
+    if action == "fix_extension":
+        question = f"Copy {inputs} with corrected .mp3 extensions without re-encoding?"
+    elif action == "convert":
+        question = f"Convert {inputs} to {outputs}?"
+    elif action == "split":
+        question = f"Split {inputs} into {outputs} at the reviewed times?"
+    else:
+        question = f"File and tag {outputs} with {card['pack']} and clear BPM on the copies?"
+    title = f"{question}\n{card['source']} → {card['destination']}\nOriginals stay in place."
+    return {"questions": [{"title": title, "options": ["Approve", "Change", "Skip", "Stop"]}]}
+
+
 def render(card, src, out, mp3, start, duration, tags):
     action = card["action"]
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -177,6 +195,8 @@ def main():
         if args.approve is not None:
             require(args.approve == card["token"], "Preview has changed. Review the new card.")
             apply(card, jobs)
+        else:
+            card["confirmation"] = confirmation(card)
         print(json.dumps(dict(card, applied=args.approve is not None), ensure_ascii=False))
     except (ValueError, KeyError, TypeError, OSError, MutagenError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))

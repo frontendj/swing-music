@@ -43,7 +43,7 @@ Use one prompt in your agent. Replace the path with any music folder.
 $swing-music Process ~/Downloads/music
 ```
 
-[The workflow skill](.agents/skills/swing-music/SKILL.md) inspects the folder, reviews credits and shows one card per action. You can **Approve**, **Change**, **Skip** or **Stop**. One decision can cover a whole batch of similar files. Approval applies only to the displayed action. Each new action needs a new decision.
+[The workflow skill](.agents/skills/swing-music/SKILL.md) inspects the folder, reviews credits and shows one card per action. You can **Approve**, **Change**, **Skip** or **Stop**. In clients without interactive questions, the skill lists the four choices and asks for a typed reply. One decision can cover a whole batch of similar files. Approval applies only to the displayed action. Each new action needs a new decision.
 
 > **Correct extensions · 102 files across 3 albums**
 >
