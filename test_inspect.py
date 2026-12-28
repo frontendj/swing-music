@@ -270,8 +270,8 @@ class InspectCLI(unittest.TestCase):
             tags = ID3(path)
             tags.add(TPE1(encoding=3, text="Harry James and His Orchestra"))
             tags.save(path)
-        self.untagged("Different/Asian Golden Swing Quartet - Blues.mp3")
-        self.untagged("Different/Scott Hamilton & Ruby Braff - One.mp3")
+        self.untagged("Different/Mills Blue Rhythm Band - Algiers Stomp.mp3")
+        self.untagged("Different/Dicky Wells & Bill Coleman - Rose Room.mp3")
         library = self.base / "library.json"
         library.write_text(json.dumps({"tracks": [
             {"path": "a.mp3", "artist": "Harry James", "comment": "Harry James And His Orchestra"},
@@ -284,8 +284,8 @@ class InspectCLI(unittest.TestCase):
             "tag": "Harry James and His Orchestra", "filename": "Harry James"})
         self.assertEqual(review[0]["library_artists"], {"Harry James": 2})
         self.assertEqual(len(review[0]["paths"]), 2)
-        self.assertEqual(review[1]["evidence"]["filename"], "Asian Golden Swing Quartet")
-        self.assertEqual(review[2]["evidence"]["filename"], "Scott Hamilton & Ruby Braff")
+        self.assertEqual(review[1]["evidence"]["filename"], "Dicky Wells & Bill Coleman")
+        self.assertEqual(review[2]["evidence"]["filename"], "Mills Blue Rhythm Band")
         self.assertEqual(report["tracks"][0]["artist"], "Harry James and His Orchestra")
         self.assertNotIn("artist", report["tracks"][2])
 

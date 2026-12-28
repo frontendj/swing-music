@@ -45,7 +45,13 @@ Run [`$swing-inspect`](.agents/skills/swing-inspect/SKILL.md) or the [command-li
 
 The scanner collects evidence. [`$swing-credits`](.agents/skills/swing-credits/SKILL.md) compares that evidence with earlier filing choices and proposes an Artist and Comment. Review uncertain decisions once per lineup. A compilation or concert tape can contain several.
 
-For example, suppose the tag says `Harry James and His Orchestra` and the filename says `01 - Harry James - Ciribiribin.mp3`. If you look up the bandleader, file the track under **Harry James** and preserve **Harry James and His Orchestra** in Comment. Keep a group such as **Asian Golden Swing Quartet** under its collective name. For **Scott Hamilton & Ruby Braff**, check how you filed the collaboration before choosing a lead artist.
+These swing-era recordings illustrate three ways to choose the name you’ll search for.
+
+| Recording | Artist | Filing decision |
+| --- | --- | --- |
+| *Algiers Stomp* (1936) | **Mills Blue Rhythm Band** | Keep the band’s collective name. |
+| *Rose Room* (1937) | **Dicky Wells & Bill Coleman** | Keep both musicians together in Artist. |
+| *Ain't She Sweet* (1945) | **Harry James** | File under the bandleader and keep `Harry James And His Orchestra` in Comment. |
 
 Use the approved names to organise the working copies. These are example destinations. The input folder can have any layout.
 
@@ -115,7 +121,7 @@ Give either skill any readable music folder, including a single album or a direc
 
 **Review a collaboration**
 
-> $swing-credits Use the last inspection report for the Pete Brown tape. Group the tracks by lineup and propose Artist and Comment for each group. Show how I filed similar credits before and ask me only about unresolved choices.
+> $swing-credits Review the 1937 recording of “Rose Room” in the last inspection report. How have I filed Dicky Wells and Bill Coleman together before? Suggest Artist and Comment values and flag any conflicting credits.
 
 **Check a batch against an existing collection**
 
