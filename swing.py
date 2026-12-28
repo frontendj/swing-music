@@ -1,4 +1,4 @@
-"""Inspect a batch of music without changing the source files."""
+"""Manage the reference catalogue and inspect incoming music."""
 
 import argparse
 import filecmp
@@ -16,7 +16,8 @@ from mutagen import File, MutagenError
 from mutagen.mp3 import MP3, EasyMP3
 
 from artist_review import artist_review
-from catalog_mp3 import extract_track
+from catalog_mp3 import basic_tags, extract_track
+from library import configure, default_catalog, update
 from name_hints import DISC, candidate, suggest_tags
 from processed import AUDIO, inventory, release_dir
 
@@ -49,24 +50,7 @@ def read_track(path, root):
                   "duration_seconds", "chapters", "comment")
         return {"detected_format": "mp3", **{k: raw[k] for k in fields if k in raw}}
 
-    tags = audio.tags or {}
-    track = {"duration_seconds": round(audio.info.length, 3)}
-    chapters = getattr(audio, "chapters", None)
-    if chapters:
-        track["chapters"] = len(chapters)
-    for key, aliases in {
-        "artist": ("artist", "TPE1", "Author"), "title": ("title", "TIT2", "Title"),
-        "album": ("album", "TALB", "WM/AlbumTitle"),
-        "album_artist": ("albumartist", "TPE2", "WM/AlbumArtist"),
-        "track": ("tracknumber", "TRCK", "WM/TrackNumber"),
-        "disc": ("discnumber", "TPOS"), "year": ("date", "TDRC"),
-    }.items():
-        for alias in aliases:
-            value = tags.get(alias)
-            if value:
-                track[key] = str(value[0] if isinstance(value, list) else value).strip()
-                break
-    return track
+    return basic_tags(audio)
 
 
 def normal(text):
@@ -276,7 +260,12 @@ def summarise(report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    inspect = parser.add_subparsers(required=True).add_parser("inspect")
+    commands = parser.add_subparsers(dest="command", required=True)
+    settings = commands.add_parser("configure", help="Set the local reference library")
+    settings.add_argument("--library", type=Path, required=True, help="Folder containing your collection")
+    refresh = commands.add_parser("update", help="Refresh local catalog.json from the configured library")
+    refresh.add_argument("--full", action="store_true", help="Read every track again")
+    inspect = commands.add_parser("inspect", help="Inspect an incoming folder without changing it")
     inspect.add_argument("folder", type=Path)
     inspect.add_argument("--archive", type=Path, help="Compare audio bytes at matching relative paths")
     reference = inspect.add_mutually_exclusive_group()
@@ -285,6 +274,13 @@ def main():
     inspect.add_argument("--out", type=Path, help="New JSON report outside the music folders (default: stdout)")
     inspect.add_argument("--decode", action="store_true", help="Check full audio streams with FFmpeg")
     args = parser.parse_args()
+    try:
+        if args.command == "configure":
+            return configure(args.library)
+        if args.command == "update":
+            return update(args.full)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     if args.decode and not shutil.which("ffmpeg"):
         parser.error("--decode requires ffmpeg on PATH")
     root = args.folder.expanduser().resolve()
@@ -298,16 +294,17 @@ def main():
                 or (archive and out.is_relative_to(archive))):
         parser.error("Choose a new JSON file outside the source and archive")
     report = inspect_folder(root)
-    default = Path(__file__).resolve().with_name("catalog.json")
-    catalog = args.catalog or (default if not args.no_catalog and default.is_file() else None)
     library = None
-    if catalog and report["tracks"]:
-        try:
-            library = json.loads(catalog.expanduser().read_text(encoding="utf-8"))["tracks"]
+    try:
+        catalog = None if args.no_catalog or not report["tracks"] else args.catalog or default_catalog()
+        if catalog:
+            data = json.loads(catalog.expanduser().read_text(encoding="utf-8"))
+            library = data["tracks"]
+            report["catalog_generated_at"] = data.get("generated_at")
             if not isinstance(library, list) or not all(isinstance(t, dict) and t.get("path") for t in library):
                 raise ValueError("expected a list of tracks with paths")
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            parser.error(f"Invalid catalogue: {exc}")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        parser.error(f"Invalid catalogue or configuration: {exc}")
     report["artist_catalog_checked"] = library is not None
     report["batch_matches"] = find_matches(report["tracks"], library if args.catalog and library else [])
     if args.decode:

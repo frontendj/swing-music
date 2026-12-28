@@ -3,7 +3,10 @@ __pycache__/
 .DS_Store
 *.pyc
 
-# Generated local music library catalogue
+# Local library path, catalogue and temporary files
+/config.json
+/.config.json.*
+/.catalog.json.*
 /catalog.json
 
 # Local batch reports

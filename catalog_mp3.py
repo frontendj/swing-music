@@ -5,12 +5,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 from mutagen import File as MutagenFile
-from mutagen.id3 import ID3NoHeaderError
 
 FRAME_TO_FIELD = {
     "TIT2": "title",
@@ -230,16 +230,43 @@ def popm_stars(rating: int) -> int | None:
     return 5
 
 
-def iter_mp3s(root: Path) -> list[Path]:
-    files = [
-        p
-        for p in root.rglob("*")
-        if p.is_file()
-        and p.suffix.lower() == ".mp3"
-        and not p.name.startswith("._")
-    ]
-    files.sort(key=lambda p: str(p).lower())
-    return files
+def audio_files(root, extensions):
+    def fail(error):
+        raise error  # An inaccessible subdirectory must not look like deleted tracks.
+
+    files = []
+    for directory, _, names in os.walk(root, onerror=fail):
+        for name in names:
+            if name.startswith("._") or Path(name).suffix.lower()[1:] not in extensions:
+                continue
+            path = Path(directory) / name
+            if not path.is_symlink():
+                files.append(path)
+    return sorted(files, key=lambda p: str(p).casefold())
+
+
+def basic_tags(audio):
+    tags = audio.tags or {}
+    track = {"duration_seconds": round(audio.info.length, 3)}
+    chapters = getattr(audio, "chapters", None)
+    if chapters:
+        track["chapters"] = len(chapters)
+    for key, aliases in {
+        "artist": ("artist", "TPE1", "Author"), "title": ("title", "TIT2", "Title"),
+        "album": ("album", "TALB", "WM/AlbumTitle"),
+        "album_artist": ("albumartist", "TPE2", "WM/AlbumArtist"),
+        "track": ("tracknumber", "TRCK", "WM/TrackNumber"),
+        "genre": ("genre", "TCON", "WM/Genre"),
+        "composer": ("composer", "TCOM", "WM/Composer"),
+        "comment": ("comment", "description"), "bpm": ("bpm", "TBPM"),
+        "disc": ("discnumber", "TPOS"), "year": ("date", "TDRC"),
+    }.items():
+        for alias in aliases:
+            value = tags.get(alias)
+            if value:
+                track[key] = str(value[0] if isinstance(value, list) else value).strip()
+                break
+    return track
 
 
 def extract_track(path: Path, root: Path, *, audio=None) -> dict:
@@ -251,9 +278,12 @@ def extract_track(path: Path, root: Path, *, audio=None) -> dict:
     }
 
     if audio is None:
-        audio = MutagenFile(path, easy=False)
-    if audio is None:
-        raise RuntimeError("unrecognised file")
+        easy = path.suffix.lower() != ".mp3"
+        audio = MutagenFile(path, easy=easy)
+        if audio is None:
+            raise RuntimeError("unrecognised file")
+        if easy:
+            return {**record, **basic_tags(audio)}
 
     info = getattr(audio, "info", None)
     if info is not None and getattr(info, "length", None):
@@ -353,8 +383,10 @@ def extract_track(path: Path, root: Path, *, audio=None) -> dict:
     return record
 
 
-def catalogue(root: Path) -> dict:
-    files = iter_mp3s(root)
+def catalogue(root: Path, *, extensions=("mp3",), previous=None) -> dict:
+    files = audio_files(root, extensions)
+    previous = previous or {}
+    reused = 0
     tracks = []
     errors = []
     total = len(files)
@@ -362,10 +394,18 @@ def catalogue(root: Path) -> dict:
     for i, path in enumerate(files, start=1):
         if i % 500 == 0 or i == total:
             print(f"  {i}/{total}", file=sys.stderr)
+        rel = path.relative_to(root).as_posix()
+        stat = path.stat()
+        old = previous.get(rel)
+        if old and old.get("size_bytes") == stat.st_size and old.get("mtime_ns") == stat.st_mtime_ns:
+            tracks.append(old)
+            reused += 1
+            continue
         try:
-            tracks.append(extract_track(path, root))
-        except (ID3NoHeaderError, OSError, RuntimeError, Exception) as exc:
-            rel = path.relative_to(root).as_posix()
+            track = extract_track(path, root)
+            track.update(size_bytes=stat.st_size, mtime_ns=stat.st_mtime_ns)
+            tracks.append(track)
+        except Exception as exc:
             errors.append({"path": rel, "error": f"{type(exc).__name__}: {exc}"})
 
     def filled(field: str) -> int:
@@ -375,6 +415,7 @@ def catalogue(root: Path) -> dict:
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "source": root.resolve().name or root.anchor,
         "track_count": len(tracks),
+        "reused": reused,
         "error_count": len(errors),
         "stats": {
             "with_title": filled("title"),

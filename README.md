@@ -6,15 +6,34 @@ The input is music you already have on disk. A batch might contain a ripped CD, 
 
 ## Set up once
 
-Clone [swing-music](https://github.com/frontendj/swing-music) and run this command from the repository root.
+Clone [swing-music](https://github.com/frontendj/swing-music) and run this command from the checkout root. Choose the folder that holds your existing collection. You can process incoming batches from any other folder.
 
 ```sh
-./setup
+./setup --library "/path/to/your/music"
 ```
 
-On macOS, the script uses [Homebrew](https://brew.sh/) to install missing Python or [FFmpeg](https://formulae.brew.sh/formula/ffmpeg) tools. If you manage packages yourself, install Python 3.10+ and FFmpeg with `ffprobe` and the `libmp3lame` encoder first. The full workflow uses FFmpeg for conversion, splitting and playback checks. A metadata-only scan needs just Python and Mutagen.
+Running `./setup` without a path prompts for the library on first interactive use. Press Enter to skip it. Repeat setup to install new skills or use `./swing configure --library "/another/folder"` to change the collection later.
 
-The script creates a local `.venv`, installs the Python dependencies and links the [skills](.agents/skills/) into `~/.agents/skills/`. Keep the checkout in place. Running setup again checks the installation and adds any new skills.
+On macOS, setup uses [Homebrew](https://brew.sh/) to install missing Python or [FFmpeg](https://formulae.brew.sh/formula/ffmpeg) tools. If you manage packages yourself, install Python 3.10+ and FFmpeg with `ffprobe` and the `libmp3lame` encoder first. Conversion, splitting and playback checks use FFmpeg. A metadata-only scan needs just Python and Mutagen.
+
+Setup creates `.venv`, installs dependencies and links the [skills](.agents/skills/) into `~/.agents/skills/`. Keep the checkout in place. Git ignores both local files below.
+
+| File in the checkout | Purpose |
+| --- | --- |
+| `config.json` | Stores the library path on this computer. |
+| `catalog.json` | Stores the reference tracks, relative paths, tags, durations and update time. |
+
+## Refresh the library catalogue
+
+Run this command to build the catalogue or refresh it after adding, editing, moving or removing songs.
+
+```sh
+./swing update
+```
+
+Updates are **manual only**. Setup preserves an existing catalogue. Inspections and credit reviews read the saved JSON, even if the library is offline. After switching libraries, run the command before using the new library for artist decisions.
+
+An update lists supported audio files in the configured library, including previously processed releases. The first update reads the tags for all tracks. Later updates reuse entries with unchanged paths, sizes and modification times. Use `./swing update --full` to reread every track. If a file cannot be read, the previous catalogue stays intact. The command writes only in the checkout and leaves the music untouched.
 
 ## Process a folder
 
@@ -142,24 +161,22 @@ Build filenames from the reviewed tags. Replace path-sensitive characters such a
 The command line works independently of the skills. From the checkout root run
 
 ```sh
-./.venv/bin/python -m swing inspect "/path/to/incoming" --out reports/inspection.json
+./swing inspect "/path/to/incoming" --out reports/inspection.json
 ```
 
 Replace the paths in these commands with your own. Choose a fresh report filename outside the input and archive folders. Without `--out`, the JSON goes to standard output. A summary goes to standard error.
 
-For an existing DJ library, build a reference catalogue of its MP3s. Future scans automatically use the checkout’s `catalog.json` for artist decisions. Use `--catalog` to choose a reference and also compare tracks for duplicates. Use `--no-catalog` to disable the lookup. You can use `--catalog`, `--archive` and `--decode` independently.
+Scans use the checkout’s `catalog.json` for artist decisions by default. Use `--catalog` to choose a reference and also compare tracks for duplicates. Use `--no-catalog` to disable the lookup. You can use `--catalog`, `--archive` and `--decode` independently.
 
 ```sh
-./.venv/bin/python catalog_mp3.py "/path/to/dj-library" --out catalog.json
-
-./.venv/bin/python -m swing inspect "/path/to/incoming" \
+./swing inspect "/path/to/incoming" \
   --catalog catalog.json \
   --archive "/path/to/archive" \
   --decode \
   --out reports/comparison.json
 ```
 
-The reference catalogue intentionally includes previously tagged music so it can inform new filing decisions. It stores relative paths, tags, durations and read errors. Rebuilding it refreshes the output file. Without `--out`, the catalogue builder writes `catalog.json` in the scanned folder. The repository ignores its root `catalog.json` and the `reports/` directory.
+The reference catalogue includes tagged music for historical comparisons. Incoming releases marked with `pack_` or `wow_` are still skipped. The report’s `catalog_generated_at` shows which saved snapshot supplied the artist evidence.
 
 ## Read the inspection report
 

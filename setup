@@ -1,37 +1,52 @@
 #!/bin/sh
 # Set up this checkout and link its skills. Run again after pulling changes.
 set -eu
-cd "$(dirname "$0")"
-
-set --
-if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
-    set -- "$@" python3
-fi
-if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-    set -- "$@" ffmpeg
-fi
-if [ "$#" -gt 0 ]; then
-    if ! command -v brew >/dev/null; then
-        echo "Install Python 3.10+ and FFmpeg with ffprobe, then rerun ./setup." >&2
-        echo "On macOS, install Homebrew from https://brew.sh and run ./setup again." >&2
-        exit 1
-    fi
-    brew install "$@"
-    PATH="$(brew --prefix)/bin:$PATH"
-    export PATH
-fi
-
-python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else "Python 3.10 or newer required")'
-ffprobe -version >/dev/null
-if ! ffmpeg -v error -encoders | grep -q libmp3lame; then
-    echo "FFmpeg needs the libmp3lame encoder for MP3 output." >&2
+repo=$(CDPATH='' cd "$(dirname "$0")" && pwd)
+if [ "$#" -gt 0 ] && { [ "$#" -ne 2 ] || [ "$1" != "--library" ] || [ -z "$2" ]; }; then
+    echo 'Usage: ./setup [--library "/path/to/music"]' >&2
     exit 1
 fi
-if [ ! -x .venv/bin/python ]; then
-    python3 -m venv .venv
+
+(
+    cd "$repo"
+    set --
+    if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+        set -- "$@" python3
+    fi
+    if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+        set -- "$@" ffmpeg
+    fi
+    if [ "$#" -gt 0 ]; then
+        if ! command -v brew >/dev/null; then
+            echo "Install Python 3.10+ and FFmpeg with ffprobe, then rerun ./setup." >&2
+            echo "On macOS, install Homebrew from https://brew.sh and run ./setup again." >&2
+            exit 1
+        fi
+        brew install "$@"
+        PATH="$(brew --prefix)/bin:$PATH"
+        export PATH
+    fi
+
+    python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else "Python 3.10 or newer required")'
+    ffprobe -version >/dev/null
+    if ! ffmpeg -v error -encoders | grep -q libmp3lame; then
+        echo "FFmpeg needs the libmp3lame encoder for MP3 output." >&2
+        exit 1
+    fi
+    if [ ! -x .venv/bin/python ]; then
+        python3 -m venv .venv
+    fi
+    .venv/bin/python -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else "Recreate .venv with Python 3.10 or newer")'
+    .venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt
+    .venv/bin/python -m pip check
+    .venv/bin/python scripts/install_skills.py
+)
+if [ "$#" -gt 0 ]; then
+    "$repo/swing" configure "$@"
+elif [ ! -e "$repo/config.json" ] && [ -t 0 ]; then
+    printf 'Music library folder (Enter to skip): '
+    if IFS= read -r folder && [ -n "$folder" ]; then
+        "$repo/swing" configure --library "$folder"
+    fi
 fi
-.venv/bin/python -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else "Recreate .venv with Python 3.10 or newer")'
-.venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt
-.venv/bin/python -m pip check
-.venv/bin/python scripts/install_skills.py
 echo 'Ready. Ask your agent: $swing-music Process ~/Downloads/music'
