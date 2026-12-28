@@ -1,4 +1,4 @@
-"""Preview one card of audio work, then create new copies on explicit approval."""
+"""Preview one card of audio work, then update one working folder on explicit approval."""
 
 import argparse
 import hashlib
@@ -16,8 +16,8 @@ from mutagen import MutagenError
 from mutagen.id3 import COMM, Frames
 from mutagen.mp3 import MP3
 
-from processed import AUDIO, inventory
-from swing import read_track
+from processed import AUDIO, WORK_FILE, inventory, release_dir
+from swing import normal, read_track
 
 
 def require(condition, message):
@@ -76,18 +76,45 @@ def tag_copy(out, fields, pack):
             f"Check DJ tags in {out}")
 
 
+SUFFIX = "-to-review"
+
+
+def version(path):
+    stat = path.stat()
+    return [stat.st_ino, stat.st_size, stat.st_mtime_ns]
+
+
+def workspace(plan, source):
+    in_place = source.name.endswith(SUFFIX)
+    target = source if in_place else source.with_name(source.name + SUFFIX)
+    requested = Path(plan.get("destination", target)).expanduser().absolute()
+    require(requested.resolve() == target and not requested.is_symlink() and not target.is_symlink(),
+            f"Use the batch working folder: {target}")
+    require(not in_place or plan["action"] == "tag", "Prepare tracks from the original folder")
+    state = {"original": source.name, "pending": {}}
+    if target.exists():
+        marker = target / WORK_FILE
+        require(marker.is_file() and not marker.is_symlink(),
+                f"Existing folder is not managed by swing-music: {target}")
+        state = json.loads(marker.read_text(encoding="utf-8"))
+        require(isinstance(state, dict) and state.get("original") == target.name.removesuffix(SUFFIX)
+                and isinstance(state.get("pending"), dict), "Invalid working folder record")
+    return target, state
+
+
 def preview(plan):
     source = Path(plan["source"]).expanduser().resolve(strict=True)
-    target = Path(plan["destination"]).expanduser().absolute()
-    require(not target.is_symlink(), "Destination cannot be a symlink")
-    target = target.resolve()
-    require(source.is_dir() and target.parent.is_dir() and not target.exists()
-            and not target.is_relative_to(source), "Choose a new folder outside the source")
+    require(source.is_dir() and source.name, "Choose a music folder")
+    target, state = workspace(plan, source)
+    in_place = source == target
     action = plan["action"]
-    require(action in {"convert", "split", "fix_extension", "tag"}, "Unknown preparation action")
+    require(action in {"convert", "split", "fix_extension", "copy_mp3", "tag"}, "Unknown preparation action")
     require(isinstance(plan["files"], list) and plan["files"], "Empty file list")
 
-    active, _ = inventory(source)
+    active, skipped = inventory(source)
+    if not in_place:
+        skipped = inventory(target)[1] if target.exists() else []
+    protected = {normal(row["path"]) for row in skipped}
     allowed = set(active)
     inputs, outputs, jobs = {}, set(), []
     for entry in plan["files"]:
@@ -98,6 +125,15 @@ def preview(plan):
         key = unicodedata.normalize("NFC", out.as_posix()).casefold()
         require(key not in outputs and out.suffix.lower() == ".mp3", f"Invalid or duplicate output: {out}")
         outputs.add(key)
+        require(normal(out.parts[0]) not in {WORK_FILE, ".previous"}, f"Reserved output path: {out}")
+        dest = target / out
+        require(dest.resolve() == dest and not dest.is_symlink(), f"Linked output: {out}")
+        require(normal(release_dir(out).as_posix()) not in protected, f"Already processed: {out}")
+        require(not dest.exists() or (in_place and dest == src), f"Output already exists: {out}")
+        if in_place:
+            rel = src.relative_to(target).as_posix()
+            require(src not in inputs and state["pending"].get(rel) == version(src),
+                    f"Expected an unchanged working copy: {rel}")
         if src not in inputs:
             inputs[src] = read_track(src, source)
         meta = inputs[src]
@@ -108,9 +144,10 @@ def preview(plan):
             require(not mp3, "Already MP3. Do not re-encode.")
         elif action == "fix_extension":
             require(mp3 and src.suffix.lower() != ".mp3", "Expected MP3 audio under another suffix")
-        elif action == "tag":
-            require(mp3 and src.suffix.lower() == ".mp3", "Prepare MP3 tracks before tagging")
-            validate_tags(entry["tags"])
+        elif action in {"tag", "copy_mp3"}:
+            require(mp3 and src.suffix.lower() == ".mp3", "Expected an individual MP3 track")
+            if action == "tag":
+                validate_tags(entry["tags"])
         else:
             start, end = float(entry["start"]), float(entry["end"])
             require(math.isfinite(end) and 0 <= start < end <= duration + .1,
@@ -118,13 +155,24 @@ def preview(plan):
             duration = end - start
         jobs.append((src, out, mp3, start, duration, entry.get("tags")))
 
+    if action == "tag":
+        # A pack label would make any other pending tracks in the output release invisible.
+        remaining = set(state["pending"])
+        if in_place:
+            remaining.difference_update(p.relative_to(target).as_posix() for p in inputs)
+        unfinished = {normal(release_dir(p).as_posix()) for p in remaining}
+        require(not any(normal(release_dir(out).as_posix()) in unfinished for _, out, *_ in jobs),
+                "Finish the entire release together before setting pack labels")
+
     # Bind the preview to the paths, operation, filenames, boundaries and source versions.
-    versions = [(str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in inputs]
+    versions = [(str(p), version(p)) for p in inputs]
     pack = date.today().strftime("pack_%m.%y") if action == "tag" else None
-    signature = json.dumps([plan, str(target), versions, pack], sort_keys=True).encode()
+    receipt = version(target / WORK_FILE) if target.exists() else None
+    signature = json.dumps([plan, str(target), versions, pack, receipt], sort_keys=True).encode()
     card = {"action": action, "source": str(source), "destination": str(target),
             "inputs": len(inputs), "outputs": len(jobs), "example": plan["files"][0],
             "token": hashlib.sha256(signature).hexdigest()[:24]}
+    card["in_place"] = in_place
     if pack:
         card["pack"] = pack
     return card, jobs
@@ -138,20 +186,27 @@ def confirmation(card):
     action = card["action"]
     if action == "fix_extension":
         question = f"Copy {inputs} with corrected .mp3 extensions without re-encoding?"
+    elif action == "copy_mp3":
+        question = f"Copy {inputs} to the review folder without re-encoding?"
     elif action == "convert":
         question = f"Convert {inputs} to {outputs}?"
     elif action == "split":
         question = f"Split {inputs} into {outputs} at the reviewed times?"
     else:
         question = f"File and tag {outputs} with {card['pack']} and clear BPM on the copies?"
-    title = f"{question}\n{card['source']} → {card['destination']}\nOriginals stay in place."
+    if card["in_place"]:
+        question = f"Tag and rename {outputs} in place with {card['pack']} and clear BPM?"
+        location = card["destination"]
+    else:
+        location = f"{card['source']} → {card['destination']}"
+    title = f"{question}\n{location}\nOriginals stay in place."
     return {"questions": [{"title": title, "options": ["Approve", "Change", "Skip", "Stop"]}]}
 
 
 def render(card, src, out, mp3, start, duration, tags):
     action = card["action"]
     out.parent.mkdir(parents=True, exist_ok=True)
-    if action in {"fix_extension", "tag"}:
+    if action in {"fix_extension", "copy_mp3", "tag"}:
         shutil.copyfile(src, out)
         if action == "tag":
             tag_copy(out, tags, card["pack"])
@@ -173,16 +228,63 @@ def render(card, src, out, mp3, start, duration, tags):
                     "-i", str(out), "-map", "0:a:0", "-f", "null", "-"], check=True)
 
 
-def apply(card, jobs):
+def publish(target, stage, jobs, in_place):
+    # Only planned working files can be replaced. Leave unrelated files and artwork alone.
+    backup = stage / ".previous"
+    moved, added = [], []
+    try:
+        if in_place:
+            backup.mkdir()
+            for src, *_ in jobs:
+                saved = backup / str(len(moved))
+                src.rename(saved)
+                moved.append((src, saved))
+        for _, rel, *_ in jobs:
+            out = target / rel
+            out.parent.mkdir(parents=True, exist_ok=True)
+            require(out.resolve() == out, f"Linked output: {out}")
+            # The stage and working folder share a filesystem. link() never overwrites.
+            out.hardlink_to(stage / rel)
+            added.append(out)
+        (stage / WORK_FILE).replace(target / WORK_FILE)
+    except BaseException:
+        for out in reversed(added):
+            out.unlink()
+        for src, saved in reversed(moved):
+            saved.rename(src)
+        raise
+    for src, _ in moved:
+        folder = src.parent
+        while folder != target:
+            try:
+                folder.rmdir()
+            except OSError:
+                break  # Other tracks or artwork remain here.
+            folder = folder.parent
+
+
+def apply(plan, card, jobs):
+    source = Path(card["source"])
     target = Path(card["destination"])
-    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".swing-") as tmp:
         stage = Path(tmp)
         for src, rel, *details in jobs:
             render(card, src, stage / rel, *details)
-        # Reserve an entirely new directory only after every output has passed.
-        target.mkdir()
-        # The staging directory shares the same filesystem. Publish the full set at once.
-        stage.rename(target)
+        # Recheck source versions, pending files and collisions after rendering.
+        require(preview(plan)[0]["token"] == card["token"], "Batch changed during processing")
+        _, state = workspace(plan, source)
+        if source == target:
+            for src, *_ in jobs:
+                del state["pending"][src.relative_to(target).as_posix()]
+        elif card["action"] != "tag":
+            for _, rel, *_ in jobs:
+                state["pending"][rel.as_posix()] = version(stage / rel)
+        (stage / WORK_FILE).write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+        if target.exists():
+            publish(target, stage, jobs, source == target)
+        else:
+            target.mkdir()
+            stage.rename(target)
 
 
 def main():
@@ -191,10 +293,11 @@ def main():
     parser.add_argument("--approve", help="Preview token for the exact user-approved operation")
     args = parser.parse_args()
     try:
-        card, jobs = preview(json.loads(args.plan.read_text(encoding="utf-8")))
+        plan = json.loads(args.plan.read_text(encoding="utf-8"))
+        card, jobs = preview(plan)
         if args.approve is not None:
             require(args.approve == card["token"], "Preview has changed. Review the new card.")
-            apply(card, jobs)
+            apply(plan, card, jobs)
         else:
             card["confirmation"] = confirmation(card)
         print(json.dumps(dict(card, applied=args.approve is not None), ensure_ascii=False))

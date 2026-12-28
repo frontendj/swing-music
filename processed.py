@@ -9,6 +9,7 @@ from mutagen.id3 import ID3
 from name_hints import DISC
 
 AUDIO = set("mp3 flac wav wave aif aiff m4a m4b mp4 aac ogg oga opus wma ape wv mpc alac tta dsf dff ac3".split())
+WORK_FILE = ".swing-work.json"
 MARKER = re.compile(r"^(pack_|wow_)", re.I)
 
 
@@ -47,7 +48,7 @@ def inventory(root):
     """Group direct siblings and numbered disc folders without skipping other albums."""
     files, skipped = [], {}
     for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.name.startswith(("._", ".DS_Store")):
+        if path.name == WORK_FILE or not path.is_file() or path.name.startswith(("._", ".DS_Store")):
             continue
         rel = path.relative_to(root)
         folder = release_dir(rel)

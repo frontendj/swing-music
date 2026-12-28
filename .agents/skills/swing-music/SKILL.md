@@ -15,6 +15,12 @@ Follow the adjacent swing-inspect skill. Inspect the requested folder afresh and
 
 Group active tracks by release and action. Continue automatically through read-only steps. Never ask the user to invoke another skill. Use the adjacent swing-credits skill on the fresh report to resolve lineups. Keep the original filename evidence when reviewing prepared copies.
 
+## Use one working folder
+
+For an incoming folder named `music`, use only its sibling `music-to-review`. Let prepare.py choose the destination. The first approved action creates it. All later preparation cards for the original batch add files there. Tag prepared MP3s in place by using that working folder as the tag source. For a mixed-format album, use `copy_mp3` for existing MP3s so the full release can be tagged together. For albums of original MP3s ready for tagging, use the original source and let the helper create their tagged copies directly in the same working folder. Never create additional folders for separate processing stages.
+
+If a working folder exists, check its state before proposing actions. Resume only verified pending copies. Never bypass an unmanaged folder, file collision or processed release by inventing a new suffix. Use the latest confirmed folder name if a user renamed the finished batch. Recheck the final paths and counts before proposing an archive.
+
 ## Open a confirmation card before each action
 
 The preview is complete only after you ask the user. Group identical decisions, separate different operations and keep one question pending at a time.
@@ -26,7 +32,7 @@ The preview is complete only after you ask the user. Group identical decisions, 
 
 > **Copy 102 files with corrected .mp3 extensions without re-encoding?**
 >
-> `~/Downloads/music` → `~/Downloads/music-prepared`. Originals stay in place.
+> `~/Downloads/music` → `~/Downloads/music-to-review`. Originals stay in place.
 >
 > Reply **Approve**, **Change**, **Skip** or **Stop**.
 
@@ -37,7 +43,7 @@ The preview is complete only after you ask the user. Group identical decisions, 
 1. Review unreadable audio, inconsistent extensions, potential duplicates and uncertain long recordings first. Keep distinct takes. Never delete or deduplicate automatically. For extension repairs, splitting, conversion and tagging use [the action helper](references/actions.md). After each approved preparation step verify results and inspect the new working copies. Track which source each replaces for this run, and avoid processing both.
 2. Split whole recordings only at reviewed boundaries. Include timing evidence and uncertainties on the card. Offer conversion only for individual non-MP3 tracks. A split that produces MP3s needs no second encode.
 3. Use swing-credits to review Artist and Comment per lineup. Show each candidate’s standalone Artist count and the deciding evidence on the filing card. Respect reviewed decisions and established band names. For a duet with two established musicians, check the album focus before comparing counts. Resolve ties, unverified aliases and conflicting clues with the user. Keep the original full credit in Comment when shortening Artist. Show ambiguous credits, inferred titles and original recording dates for a decision. Follow the checkout README for numbering, album folders, Different and naming. Present one filing and tagging card with example paths, changed fields, pack label and BPM reset. Apply only to complete, reviewed releases. Never award wow_.
-4. Once tagged, use the exact output manifest for the remainder of this run. The new pack label prevents rediscovery on a later scan. Show a separate archive card with destination, counts, artwork and collision checks. After approval copy the complete release and accompanying files with exclusive creation, then verify counts and byte equality. Leave the working set intact. If no destination is known, ask for it when needed.
+4. Once tagged, link the final review folder and show a verified filename and the track count before asking about archiving. Use the final paths from all successful cards and exclude the hidden .swing-work.json from archives and picks. The new pack label prevents rediscovery on a later scan. Show a separate archive card with destination, counts, artwork and collision checks. After approval copy the complete release and accompanying files with exclusive creation, then verify counts and byte equality. Leave the working set intact. If no destination is known, ask for it when needed.
 5. Listening and selection belong to the user. Wait for their picks. Preview a separate flat copy of selected tracks, resolve collisions and confirm before copying. Preserve the full archive and originals. Never remove, overwrite or move originals in this workflow.
 
 Finish with counts, destinations, skipped releases and unresolved decisions. Report any failure before continuing dependent work.

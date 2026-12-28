@@ -47,13 +47,20 @@ $swing-music Process ~/Downloads/music
 
 > **Correct extensions · 102 files across 3 albums**
 >
-> All 102 files contain MP3 audio. Copy them from `~/Downloads/music` to `~/Downloads/music-prepared` without re-encoding. Keep the originals in place.
+> All 102 files contain MP3 audio. Copy them from `~/Downloads/music` to `~/Downloads/music-to-review` without re-encoding. Keep the originals in place.
 >
 > `01. Ambrose - Embassy Stomp.flac` → `01. Ambrose - Embassy Stomp.mp3`
 >
 > **Approve** · **Change** · **Skip** · **Stop**
 
-The [preparation helper](prepare.py) previews extension corrections, splits, conversions and filing with tags. It checks the approved plan again before creating copies in a new folder. It verifies duration and decodes the outputs. Conversion and splitting leave artwork with the source. The skill handles artwork and archive copies separately. You decide which performances to keep.
+**One working folder per batch.** The first approved action creates a sibling with `-to-review` appended to the input name. All preparation, tagging and renaming happens there. The original folder stays untouched. Review means the listening pass is still ahead.
+
+| Folder | Contents |
+| --- | --- |
+| `music/` | Original files, including artwork and CUE sheets |
+| `music-to-review/` | Working copies, then the same tracks filed and tagged for listening |
+
+The [preparation helper](prepare.py) checks the approved plan again, stages the changes temporarily, verifies duration and decodes each output. A hidden `.swing-work.json` inside the working folder identifies the copies eligible for in-place tagging. Keep it out of the archive. The helper refuses to overwrite unrelated files or merge into an unmanaged folder. Conversion and splitting leave artwork with the source. The skill handles artwork and archive copies separately. You decide which performances to keep.
 
 ## How a batch moves through the collection
 
@@ -69,7 +76,7 @@ flowchart TD
     split -->|MP3| organise["Review credits and organise releases"]
     inspect -->|MP3 tracks| organise
     convert --> organise
-    organise --> tag["Tag and rename tracks"]
+    organise --> tag["Tag and rename in the same -to-review folder"]
     tag --> archive["Copy and verify the full release"]
     archive --> listen["Listen to working copies"]
     listen -->|Keep| picks["Collect DJ picks in one folder"]
@@ -152,7 +159,7 @@ Build filenames from the reviewed tags. Replace path-sensitive characters such a
 
 ### 4. Archive, listen and collect picks
 
-1. **Archive the complete release.** Copy every tagged track and its artwork. Verify the file count and contents before removing anything from the working set.
+1. **Archive the complete release from the review folder.** Copy every tagged track and its artwork. Verify the file count and contents before removing anything from the working set.
 2. **Listen to the working copies.** Choose the performances you want for DJ use. Keep selections grouped by release until the listening pass is complete. The archive retains every track.
 3. **Collect the picks.** Preview the filenames in one flat folder. Check collisions against both existing picks and the new batch. Two takes can share a title, artist and track number. Preserve distinct performances and check playlist paths before moving files.
 
