@@ -15,16 +15,17 @@ Set `skill_dir` to the directory containing this SKILL.md. Set `source` to the r
 python3 "$skill_dir/scripts/credits.py" "$source"
 ```
 
-The helper scans a folder in memory using the checkout's virtual environment when available. A second positional argument filters paths by literal text. For a requested historical comparison, add `--catalog "$catalog"` to a folder scan. Without a reference catalogue, say history was not checked. Use `$swing-inspect` for a complete batch report or if a requested track is absent from the shortlist.
+The helper scans a folder in memory using the checkout's virtual environment when available. A second positional argument filters paths by literal text. Folder scans use the checkout’s `catalog.json` for artist decisions when available. Pass `--catalog "$catalog"` for a user-specified reference or `--no-catalog` for an explicitly independent scan. Reports retain the lookup from their scan. If a report is stale or lacks the requested lookup, inspect the source again.
 
-For untagged files, distinguish filename and folder suggestions from stored tags. A track number in the output may be inferred. If the shortlist is empty, check whether there are read errors or simply no flagged groups.
+## Choose the main Artist
 
-Review evidence by release and performing lineup. Use Artist as the primary search name. Preserve the full credited ensemble or collaboration in Comment where helpful. Keep unrelated comment text and manual DJ fields intact. The reports never authorise writes.
+Use the report as evidence for each lineup. Check the track tag, filename, full ensemble credit, folder, Album and Album Artist. Distinguish inferred names from embedded tags. Preserve unrelated notes in Comment. Keep manual DJ fields intact.
 
-- Give the user's explicit choices priority. Compare the tag, filename, folder, existing comment and previous catalogue usage. Historical counts show how an exact credit was filed and can include mistakes. Zero matches conveys no preference.
-- For a leader and named orchestra, a shorter name supported by previous filing and the path is a strong proposal. Retain the original spelling of the full credit.
-- A group can be the preferred search name in its own right. Never manufacture a bandleader by trimming words like Quartet.
-- For equals, guest artists, different lineups on a tape or conflicting evidence, compare the library and context. Keep the complete credit visible. Never default to the first name or propagate one decision to an entire compilation.
-- A year in a folder may refer to a reissue. Avoid inferring recording dates from that alone.
+1. Honour explicit user decisions and the checkout's artist_rules.json. File *Rose Room* by Dicky Wells & Bill Coleman under **Dicky Wells**. Keep the full duo in Comment. Treat Dickie Wells as a spelling variant of Dicky Wells.
+2. Identify the actual acts. A conjunction can be part of a band name. Check a single musician or band against the complete Artist field and reuse its spelling. Keep established collectives such as Mills Blue Rhythm Band together. Check a named orchestra as a whole before considering its leader. Verify likely variants in `related_artists` using the release evidence. Never merge names solely on a shared surname.
+3. For a collaboration, check each performer independently. Use `main_artist_counts`, which counts complete Artist entries only. A joint Artist tag does not establish either performer individually. `library_artists` describes previous uses of the full credit in Comment or Original Artist. Keep those counts separate.
+4. If only one is established, propose that performer. If neither is established, keep the full credit together. A missing catalogue means the lookup is unknown. Do not treat it as zero matches.
+5. If both are established, decide whom the album is about. Read the title, Album Artist, release folder, artwork or accompanying notes and surrounding track credits. A catalog_folder match points to a previous filing of the same album and joint credit. Check that the releases actually match. A title can mention a composer, guest or tribute subject. Confirm that a name really identifies the featured performer. An Ella Fitzgerald retrospective takes Ella as Artist on a duet with Louis Armstrong. Do not extend a decision across unrelated lineups on a compilation.
+6. Only when there is no album focus, choose the performer with more main Artist tracks. Resolve ties, contradictory evidence, ambiguous band names or uncertain spellings with the user. Never choose by billing order or general fame.
 
-Return a concise table of tracks or ranges, proposed Artist, full credit for Comment, evidence and open questions. Ask about consequential ambiguity once per distinct decision. Keep suggestions and user-approved decisions distinct. End with the review. Tagging and renaming are separate work.
+Return a concise table of tracks or ranges, proposed Artist, full credit for Comment, individual counts, deciding evidence and open questions. Explain any difference from the scanner proposal. Ask once per consequential decision. When called from swing-music, include the choices on the filing card. A report never authorises writes.

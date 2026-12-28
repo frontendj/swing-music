@@ -15,8 +15,9 @@ from pathlib import Path
 from mutagen import File, MutagenError
 from mutagen.mp3 import MP3, EasyMP3
 
+from artist_review import artist_review
 from catalog_mp3 import extract_track
-from name_hints import DISC, suggest_tags
+from name_hints import DISC, candidate, suggest_tags
 from processed import AUDIO, inventory, release_dir
 
 FIELDS = ("artist", "title", "album", "track")
@@ -44,7 +45,7 @@ def read_track(path, root):
             if isinstance(audio, EasyMP3):
                 audio = MP3(path)
         raw = extract_track(path, root, audio=audio)
-        fields = (*FIELDS, "year", "disc", "track_total", "genre", "composer",
+        fields = (*FIELDS, "album_artist", "year", "disc", "track_total", "genre", "composer",
                   "duration_seconds", "chapters", "comment")
         return {"detected_format": "mp3", **{k: raw[k] for k in fields if k in raw}}
 
@@ -56,6 +57,7 @@ def read_track(path, root):
     for key, aliases in {
         "artist": ("artist", "TPE1", "Author"), "title": ("title", "TIT2", "Title"),
         "album": ("album", "TALB", "WM/AlbumTitle"),
+        "album_artist": ("albumartist", "TPE2", "WM/AlbumArtist"),
         "track": ("tracknumber", "TRCK", "WM/TrackNumber"),
         "disc": ("discnumber", "TPOS"), "year": ("date", "TDRC"),
     }.items():
@@ -133,10 +135,6 @@ def inspect_folder(root):
             suggest_tags(root.name, Path(item["path"]), item)
     return {"source": root.name, "warnings": warnings, "formats": formats,
             "tracks": tracks, "sidecars": sidecars, "skipped": skipped}
-
-
-def candidate(track, key):
-    return track.get(key) or track.get("suggestions", {}).get(key, {}).get("value", "")
 
 
 def numbering(disc, tracks):
@@ -251,33 +249,6 @@ def find_matches(tracks, library):
     return [paths for paths in batch.values() if len(paths) > 1]
 
 
-def artist_review(tracks, library):
-    """Group evidence for a human decision. A library count is not a vote."""
-    history = defaultdict(Counter)
-    for record in library:
-        if not record.get("artist"):
-            continue
-        credits = {normal(record[k]) for k in ("comment", "original_artist") if record.get(k)}
-        for credit in credits:
-            history[credit][record["artist"]] += 1
-
-    groups = {}
-    for item in tracks:
-        evidence = item.pop("artist_evidence", None)
-        if evidence is None:
-            continue
-        # Never pool tracks with no artist evidence across unrelated releases.
-        key = (Path(item["path"]).parent, tuple(evidence.items()))
-        if key not in groups:
-            credit = evidence.get("folder_credit") or evidence.get("tag") or evidence.get("filename")
-            groups[key] = {
-                "evidence": evidence, "paths": [],
-                "library_artists": history.get(normal(credit or ""), {}),
-            }
-        groups[key]["paths"].append(item["path"])
-    return list(groups.values())
-
-
 def summarise(report):
     tracks = report["tracks"]
     return {
@@ -308,7 +279,9 @@ def main():
     inspect = parser.add_subparsers(required=True).add_parser("inspect")
     inspect.add_argument("folder", type=Path)
     inspect.add_argument("--archive", type=Path, help="Compare audio bytes at matching relative paths")
-    inspect.add_argument("--catalog", type=Path, help="Reference library JSON from catalog_mp3.py")
+    reference = inspect.add_mutually_exclusive_group()
+    reference.add_argument("--catalog", type=Path, help="Reference library for credit review and duplicate checks")
+    reference.add_argument("--no-catalog", action="store_true", help="Skip the default artist lookup")
     inspect.add_argument("--out", type=Path, help="New JSON report outside the music folders (default: stdout)")
     inspect.add_argument("--decode", action="store_true", help="Check full audio streams with FFmpeg")
     args = parser.parse_args()
@@ -324,22 +297,25 @@ def main():
     if out and (out.exists() or out.suffix.lower() != ".json" or out.is_relative_to(root)
                 or (archive and out.is_relative_to(archive))):
         parser.error("Choose a new JSON file outside the source and archive")
-    library = []
-    if args.catalog:
+    report = inspect_folder(root)
+    default = Path(__file__).resolve().with_name("catalog.json")
+    catalog = args.catalog or (default if not args.no_catalog and default.is_file() else None)
+    library = None
+    if catalog and report["tracks"]:
         try:
-            library = json.loads(args.catalog.expanduser().read_text(encoding="utf-8"))["tracks"]
+            library = json.loads(catalog.expanduser().read_text(encoding="utf-8"))["tracks"]
             if not isinstance(library, list) or not all(isinstance(t, dict) and t.get("path") for t in library):
                 raise ValueError("expected a list of tracks with paths")
         except (OSError, ValueError, KeyError, TypeError) as exc:
             parser.error(f"Invalid catalogue: {exc}")
-    report = inspect_folder(root)
-    report["batch_matches"] = find_matches(report["tracks"], library)
+    report["artist_catalog_checked"] = library is not None
+    report["batch_matches"] = find_matches(report["tracks"], library if args.catalog and library else [])
     if args.decode:
         check_decode(root, report["tracks"])
     if archive:
         check_archive(root, archive, report["tracks"])
     report["releases"] = group_releases(root, report["tracks"])
-    report["artist_review"] = artist_review(report["tracks"], library)
+    report["artist_review"] = artist_review(report["tracks"], library, root.name)
     report["summary"] = summarise(report)
     content = json.dumps(report, ensure_ascii=False, indent=2)
     if out:

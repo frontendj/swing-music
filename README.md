@@ -74,14 +74,29 @@ The workflow uses the [inspection skill](.agents/skills/swing-inspect/SKILL.md) 
 
 ### 2. Decide how to file each performance
 
-The scanner collects evidence. The [credit review skill](.agents/skills/swing-credits/SKILL.md) compares that evidence with earlier filing choices and proposes an Artist and Comment. Review uncertain decisions once per lineup. A compilation or concert tape can contain several.
+The main **Artist** is the name you search for. Keep the full performance credit in **Comment** when it differs. The scanner counts tracks filed under each complete Artist value in the checkout’s `catalog.json`. A mention in a joint credit, Comment or Original Artist adds nothing to a musician’s individual count.
+
+The [credit review skill](.agents/skills/swing-credits/SKILL.md) checks the proposed lineup against tags, filenames and album context. It shows the evidence on the filing card before any tags change.
+
+| Situation | Proposed Artist |
+| --- | --- |
+| An existing decision covers this recording | Use the reviewed choice. |
+| One musician or an established band | Use the catalogue spelling. Keep a band’s name intact. |
+| A and B, only one filed individually | Use that musician. |
+| A and B, neither filed individually | Keep the complete credit together. Review possible spelling variants first. |
+| A and B, both filed individually | Choose the musician the album centres on. If there’s no such evidence, use the one with more tracks in Artist. |
+| Counts tie, clues conflict or the catalogue is unavailable | Ask for a decision when the choice matters. |
+
+For example, an Ella Fitzgerald retrospective files her duets with Louis Armstrong under **Ella Fitzgerald**, even if Armstrong has more tracks in the library. When the same album and joint credit already appear in the catalogue, the scanner also checks which performer’s folder holds those tracks. On a compilation, check each lineup separately. The first name on a track is never a tie-breaker.
+
+[Artist rules](artist_rules.json) store reviewed spellings and recording-specific choices. For this collection, `Dickie Wells` and `Dicky Wells` count together under **Dicky Wells**. Existing tags are left untouched during review.
 
 These swing-era recordings illustrate three ways to choose the name you’ll search for.
 
 | Recording | Artist | Filing decision |
 | --- | --- | --- |
 | *Algiers Stomp* (1936) | **Mills Blue Rhythm Band** | Keep the band’s collective name. |
-| *Rose Room* (1937) | **Dicky Wells & Bill Coleman** | Keep both musicians together in Artist. |
+| *Rose Room* (1937) | **Dicky Wells** | Keep `Dicky Wells & Bill Coleman` in Comment. The reviewed choice takes priority over counts. |
 | *Ain't She Sweet* (1945) | **Harry James** | File under the bandleader and keep `Harry James And His Orchestra` in Comment. |
 
 Use the approved names to organise the working copies. These are example destinations. The input folder can have any layout.
@@ -132,7 +147,7 @@ The command line works independently of the skills. From the checkout root run
 
 Replace the paths in these commands with your own. Choose a fresh report filename outside the input and archive folders. Without `--out`, the JSON goes to standard output. A summary goes to standard error.
 
-For an existing DJ library, build a reference catalogue of its MP3s, then compare an incoming batch. You can use `--catalog`, `--archive` and `--decode` independently.
+For an existing DJ library, build a reference catalogue of its MP3s. Future scans automatically use the checkout’s `catalog.json` for artist decisions. Use `--catalog` to choose a reference and also compare tracks for duplicates. Use `--no-catalog` to disable the lookup. You can use `--catalog`, `--archive` and `--decode` independently.
 
 ```sh
 ./.venv/bin/python catalog_mp3.py "/path/to/dj-library" --out catalog.json
@@ -154,7 +169,7 @@ The reference catalogue intentionally includes previously tagged music so it can
 | What needs work? | Start with `summary`, `warnings` and `releases`. Check each track’s `route` and any numbering gaps. |
 | Does the extension match? | `formats` counts extensions. A file containing MP3 audio under another suffix is flagged as `extension_mismatch`. Review the name before considering conversion. |
 | Which values came from names? | `missing` describes absent embedded fields. `suggestions` identifies filename or folder evidence. `name_conflicts` preserves disagreements. Embedded values take priority. |
-| Who should I file this under? | `artist_review` groups ambiguous credits. With `--catalog`, `library_artists` counts previous uses of the same full credit in Comment or Original Artist. |
+| Who should I file this under? | `artist_review` groups lineups by release and decision. Check `proposed_artist`, `proposed_comment`, `reason`, `context` and `main_artist_counts`. A null count map means no catalogue was checked. `related_artists` suggests names to review. `library_artists` shows how the full credit was previously filed via Comment or Original Artist. |
 | Is this another copy? | `batch_matches` and `library_matches` compare artist and title, ignoring case, extra whitespace and Unicode composition. A duration within two seconds counts as close. Check `suggested_fields` for inferred names. Listen before treating candidates as duplicates. |
 | Is it backed up? | `--archive` compares audio files byte for byte at matching relative paths. A missing path can still mean the archive uses another name. Verify artwork separately. |
 | Does it play through? | The default scan checks metadata. `--decode` uses FFmpeg to read the full stream. `requires_mp3_hint` means an explicit MP3 retry succeeded. Check playback in the DJ app. `failed` means decoding still failed. |

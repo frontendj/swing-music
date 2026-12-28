@@ -36,6 +36,10 @@ def folder_hints(root_name, path):
     return hints
 
 
+def candidate(track, key):
+    return track.get(key) or track.get("suggestions", {}).get(key, {}).get("value", "")
+
+
 def agrees(key, tag, name):
     if key == "track":
         return tag.partition("/")[0].lstrip("0") == name.lstrip("0")
@@ -43,11 +47,6 @@ def agrees(key, tag, name):
         safe = re.sub(r'[\\/:*?"<>|]', "_", text)
         return " ".join(unicodedata.normalize("NFC", safe).casefold().split())
     return comparable(tag) == comparable(name)
-
-
-GROUP_CREDIT = re.compile(
-    r"[,/&;]|\b(?:and|with|feat|orchestra|orchestre|band|trio|quartet|quintet|sextet|septet|octet)\b"
-)
 
 
 def suggest_tags(root_name, path, item):
@@ -79,10 +78,7 @@ def suggest_tags(root_name, path, item):
         "folder": folders.get("artist"), "folder_credit": folders.get("comment"),
         "comment": item.get("comment"),
     }
-    names = {v.casefold() for k, v in evidence.items() if v and k != "comment"}
-    if (not item.get("artist") or len(names) > 1
-            or any(GROUP_CREDIT.search(v) for v in names)):
-        item["artist_evidence"] = {k: v for k, v in evidence.items() if v}
+    item["artist_evidence"] = {k: v for k, v in evidence.items() if v}
     for key, value in (folders | hints).items():
         if key == "comment" and path.suffix.lower() != ".mp3":
             continue
