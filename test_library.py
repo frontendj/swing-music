@@ -11,7 +11,7 @@ from pathlib import Path
 from mutagen.id3 import ID3, TCON, TIT2, TPE1
 
 
-class LibraryCLI(unittest.TestCase):
+class LibrarySandbox:
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -49,6 +49,8 @@ class LibraryCLI(unittest.TestCase):
         tags.save(path)
         return path
 
+
+class LibraryCLI(LibrarySandbox, unittest.TestCase):
     def test_manual_only_and_repo_catalog_takes_precedence_over_music_directory(self):
         self.cli("update", ok=False)
         self.cli("configure", "--library", self.library.name)

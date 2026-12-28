@@ -16,6 +16,7 @@ from mutagen import MutagenError
 from mutagen.id3 import COMM, Frames
 from mutagen.mp3 import MP3
 
+from duplicates import check_final_tracks
 from processed import AUDIO, WORK_FILE, inventory, release_dir
 from swing import normal, read_track
 
@@ -298,6 +299,9 @@ def main():
         if args.approve is not None:
             require(args.approve == card["token"], "Preview has changed. Review the new card.")
             apply(plan, card, jobs)
+            if card["action"] == "tag":
+                # The files are already published. A failed lookup must not prompt a repeat tag.
+                card["duplicates"] = check_final_tracks(Path(card["destination"]), [j[1] for j in jobs])
         else:
             card["confirmation"] = confirmation(card)
         print(json.dumps(dict(card, applied=args.approve is not None), ensure_ascii=False))

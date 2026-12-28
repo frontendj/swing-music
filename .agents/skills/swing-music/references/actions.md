@@ -51,3 +51,5 @@ When `applied` is false, link the plan, give an example and explain any settings
 ```
 
 The helper rechecks markers and the preview, stages copies, checks duration and decodes each output before publishing. If it rejects the token or fails, inspect the cause. Never retry with a new token without a fresh approval. Verify the published files against the plan. Confirm audio around cuts with the user when needed.
+
+After a tag action, read the returned `duplicates` report. Follow [duplicate and archive review](archive.md) for the whole batch before archiving. Never tag the files again to retry an unavailable catalogue check.

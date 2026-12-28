@@ -9,10 +9,10 @@ The input is music you already have on disk. A batch might contain a ripped CD, 
 Clone [swing-music](https://github.com/frontendj/swing-music) and run this command from the checkout root. Choose the folder that holds your existing collection. You can process incoming batches from any other folder.
 
 ```sh
-./setup --library "/path/to/your/music"
+./setup --library "/path/to/your/music" --archive "/path/to/archive"
 ```
 
-Running `./setup` without a path prompts for the library on first interactive use. Press Enter to skip it. Repeat setup to install new skills or use `./swing configure --library "/another/folder"` to change the collection later.
+Use separate existing folders for DJ selections and complete releases. Running `./setup` without paths prompts for both on first interactive use. Press Enter to skip either. Update one setting later with `./swing configure --archive "/path/to/archive"` or `./swing configure --library "/path/to/music"`. The other setting stays intact.
 
 On macOS, setup uses [Homebrew](https://brew.sh/) to install missing Python or [FFmpeg](https://formulae.brew.sh/formula/ffmpeg) tools. If you manage packages yourself, install Python 3.10+ and FFmpeg with `ffprobe` and the `libmp3lame` encoder first. Conversion, splitting and playback checks use FFmpeg. A metadata-only scan needs just Python and Mutagen.
 
@@ -20,7 +20,7 @@ Setup creates `.venv`, installs dependencies and links the [skills](.agents/skil
 
 | File in the checkout | Purpose |
 | --- | --- |
-| `config.json` | Stores the library path on this computer. |
+| `config.json` | Stores the local `library` and `archive` paths. |
 | `catalog.json` | Stores the reference tracks, relative paths, tags, durations and update time. |
 
 ## Refresh the library catalogue
@@ -77,7 +77,12 @@ flowchart TD
     inspect -->|MP3 tracks| organise
     convert --> organise
     organise --> tag["Tag and rename in the same -to-review folder"]
-    tag --> archive["Copy and verify the full release"]
+    tag --> compare["Compare final tags with catalog.json"]
+    compare --> check["Check archive for existing albums and files"]
+    check -->|Conflict| resolve["Review existing versions"]
+    resolve --> check
+    check -->|Approved| archive["Copy and verify missing files"]
+    check -->|Already archived| listen
     archive --> listen["Listen to working copies"]
     listen -->|Keep| picks["Collect DJ picks in one folder"]
     listen -->|Pass| retained["Keep the archive copy"]
@@ -157,11 +162,22 @@ For a single disc, put the tracks directly in the album folder. Keep loose track
 
 Build filenames from the reviewed tags. Replace path-sensitive characters such as `/` and `?` with `_` in filenames while keeping the original punctuation in the tags.
 
-### 4. Archive, listen and collect picks
+### 4. Check for duplicates and archive
 
-1. **Archive the complete release from the review folder.** Copy every tagged track and its artwork. Verify the file count and contents before removing anything from the working set.
-2. **Listen to the working copies.** Choose the performances you want for DJ use. Keep selections grouped by release until the listening pass is complete. The archive retains every track.
-3. **Collect the picks.** Preview the filenames in one flat folder. Check collisions against both existing picks and the new batch. Two takes can share a title, artist and track number. Preserve distinct performances and check playlist paths before moving files.
+After tagging, the helper checks the final Artist and Title against the saved `catalog.json`. It flags matches within two seconds of the new recording’s duration for listening first. Other matches may be alternate performances. Keep the full release intact, including songs already in the DJ library.
+
+Preview the archive for a completed review folder. This also checks the whole batch for duplicate candidates, including tracks tagged on separate cards.
+
+```sh
+./swing archive "/path/to/music-to-review"
+```
+
+The preview shows existing releases, file paths, album artwork and other supported sidecars. It skips byte-identical files and detects identical MP3s even under other filenames. It blocks copies when the same path holds different content or another album folder differs only by a year prefix or spelling case. The skill presents the findings before asking for approval. The command rechecks the plan, creates missing files exclusively and verifies each copy against its source checksum. It leaves the review folder intact.
+
+### 5. Listen and collect picks
+
+1. **Listen to the working copies.** Choose the performances you want for DJ use. Keep selections grouped by release until the listening pass is complete. The archive retains every track.
+2. **Collect the picks.** Preview the filenames in one flat folder. Check collisions against both existing picks and the new batch. Two takes can share a title, artist and track number. Preserve distinct performances and check playlist paths before moving files.
 
 ## Run the scanner directly
 

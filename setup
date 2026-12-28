@@ -2,11 +2,6 @@
 # Set up this checkout and link its skills. Run again after pulling changes.
 set -eu
 repo=$(CDPATH='' cd "$(dirname "$0")" && pwd)
-if [ "$#" -gt 0 ] && { [ "$#" -ne 2 ] || [ "$1" != "--library" ] || [ -z "$2" ]; }; then
-    echo 'Usage: ./setup [--library "/path/to/music"]' >&2
-    exit 1
-fi
-
 (
     cd "$repo"
     set --
@@ -47,6 +42,10 @@ elif [ ! -e "$repo/config.json" ] && [ -t 0 ]; then
     printf 'Music library folder (Enter to skip): '
     if IFS= read -r folder && [ -n "$folder" ]; then
         "$repo/swing" configure --library "$folder"
+    fi
+    printf 'Archive folder (Enter to skip): '
+    if IFS= read -r folder && [ -n "$folder" ]; then
+        "$repo/swing" configure --archive "$folder"
     fi
 fi
 echo 'Ready. Ask your agent: $swing-music Process ~/Downloads/music'

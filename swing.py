@@ -16,6 +16,8 @@ from mutagen import File, MutagenError
 from mutagen.mp3 import MP3, EasyMP3
 
 from artist_review import artist_review
+from archive_batch import archive_batch
+from duplicates import find_matches
 from catalog_mp3 import basic_tags, extract_track
 from library import configure, default_catalog, update
 from name_hints import DISC, candidate, suggest_tags
@@ -209,30 +211,6 @@ def check_archive(root, archive, tracks):
             item.update(archive="error", archive_error=str(exc))
 
 
-def identity(track):
-    return tuple(" ".join(normal(candidate(track, k)).split()) for k in ("artist", "title"))
-
-
-def find_matches(tracks, library):
-    index, batch = defaultdict(list), defaultdict(list)
-    for other in library:
-        index[identity(other)].append(other)
-    for track in tracks:
-        key = identity(track)
-        if not all(key):
-            continue
-        batch[key].append(track["path"])
-        for other in index.get(key, []):
-            duration = other.get("duration_seconds")
-            diff = None if duration is None else round(abs(track["duration_seconds"] - duration), 3)
-            track.setdefault("library_matches", []).append({
-                "path": other["path"], "difference_seconds": diff,
-                "suggested_fields": [k for k in ("artist", "title") if not track.get(k)],
-                "close_duration": diff is not None and diff <= 2,
-            })
-    return [paths for paths in batch.values() if len(paths) > 1]
-
-
 def summarise(report):
     tracks = report["tracks"]
     return {
@@ -262,7 +240,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     settings = commands.add_parser("configure", help="Set the local reference library")
-    settings.add_argument("--library", type=Path, required=True, help="Folder containing your collection")
+    settings.add_argument("--library", type=Path, help="Folder containing your collection")
+    settings.add_argument("--archive", type=Path, help="Archive destination for complete releases")
+    archive_cmd = commands.add_parser("archive", help="Preview duplicate checks and archive copies")
+    archive_cmd.add_argument("folder", type=Path, help="Tagged review folder")
+    archive_cmd.add_argument("--approve", help="Token for the exact user-approved archive preview")
     refresh = commands.add_parser("update", help="Refresh local catalog.json from the configured library")
     refresh.add_argument("--full", action="store_true", help="Read every track again")
     inspect = commands.add_parser("inspect", help="Inspect an incoming folder without changing it")
@@ -276,7 +258,11 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "configure":
-            return configure(args.library)
+            return configure(args.library, args.archive)
+        if args.command == "archive":
+            report = archive_batch(args.folder, args.approve)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return
         if args.command == "update":
             return update(args.full)
     except (OSError, ValueError) as exc:

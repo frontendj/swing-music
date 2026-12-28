@@ -34,22 +34,37 @@ def load_config():
     if not CONFIG.exists():
         return {}
     data = json.loads(CONFIG.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or not isinstance(data.get("library"), str) or not data["library"].strip():
-        raise ValueError("Invalid library setting in config.json")
+    if not isinstance(data, dict):
+        raise ValueError("Invalid config.json")
+    for key in ("library", "archive"):
+        if key in data and (not isinstance(data[key], str) or not Path(data[key]).is_absolute()):
+            raise ValueError(f"Invalid {key} path in config.json")
     return data
 
 
-def configure(folder):
-    folder = folder.expanduser().resolve()
-    if not folder.is_dir():
-        raise ValueError(f"Library folder not found: {folder}")
+def configure(folder=None, archive=None):
+    if not folder and not archive:
+        raise ValueError("Choose --library or --archive")
     settings = load_config()
-    if settings.get("library") not in (None, str(folder)):
-        settings["catalog_pending"] = True
-    settings["library"] = str(folder)
+    for key, path in (("library", folder), ("archive", archive)):
+        if path is None:
+            continue
+        path = path.expanduser().resolve()
+        if not path.is_dir():
+            raise ValueError(f"{key.capitalize()} folder not found: {path}")
+        if key == "library" and settings.get(key) not in (None, str(path)):
+            settings["catalog_pending"] = True
+        settings[key] = str(path)
+    if "library" in settings and "archive" in settings:
+        library, backup = Path(settings["library"]), Path(settings["archive"])
+        if library.is_relative_to(backup) or backup.is_relative_to(library):
+            raise ValueError("Choose separate library and archive folders")
     write_json(CONFIG, settings)
-    print(f"Library: {folder}")
-    print("Run ./swing update to build or refresh catalog.json.")
+    for key in ("library", "archive"):
+        if key in settings:
+            print(f"{key.capitalize()}: {settings[key]}")
+    if folder:
+        print("Run ./swing update to build or refresh catalog.json.")
 
 
 def default_catalog():
@@ -63,7 +78,7 @@ def default_catalog():
 
 def update(full=False):
     settings = load_config()
-    if not settings:
+    if "library" not in settings:
         raise ValueError('Choose your library first with ./setup --library "/path/to/music"')
     folder = Path(settings["library"]).expanduser()
     if not folder.is_absolute() or not folder.is_dir():
