@@ -1,6 +1,10 @@
 # Review duplicates and preview the archive
 
-After each approved tag action, read `duplicates` from its result. This comparison uses the saved Artist, Title and durations of those outputs. A pack marker protects completed tracks from intake. It does not prevent a final comparison or an explicit archive review. If the user is resuming archiving a finished folder, start here and preserve its tags.
+After each approved tag action, read `duplicates` from its result. Link `duplicates.report`, the saved JSON for all tagged tracks so far. If missing or resuming a finished folder, run `"$repo/swing" review "$review"` to rebuild it. Keep the JSON outside the music folders. If the comparison fails, surface the warning and continue without retagging.
+
+Summarise each album alert with its path, status and same-album track count out of total tracks. Separate matches in unrelated albums from possible repeat releases. Report which signals agree, including filename, artist and title, size and duration. Size plus duration alone is weak evidence. Do not call a match an identical recording or ask the user to decide before continuing. Always keep the full review batch available.
+
+A pack marker protects completed tracks from intake. It does not prevent a final comparison or an explicit archive review. If the user is resuming archiving a finished folder, start here and preserve its tags.
 
 Use the checkout's `config.json` setting `archive`. If missing, ask once for the destination and offer to save it with `"$repo/swing" configure --archive "$folder"`. Never infer it from the library. If configured but unavailable, explain the issue before changing the setting.
 

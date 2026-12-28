@@ -2,6 +2,7 @@
 import json
 import shutil
 import unittest
+from pathlib import Path
 
 from test_library import LibrarySandbox
 
@@ -121,6 +122,10 @@ class ArchiveCLI(LibrarySandbox, unittest.TestCase):
         self.assertEqual(applied["duplicates"]["matched_tracks"], 1)
         self.assertEqual(applied["duplicates"]["matches"][0]["path"], self.rel)
         self.assertEqual(applied["duplicates"]["matches"][0]["artist"], "Ella Fitzgerald")
+        report = Path(applied["duplicates"]["report"])
+        saved = json.loads(report.read_text())
+        self.assertEqual(saved["tracks"][0]["path"], self.rel)
+        self.assertTrue(saved["checked"])
 
     def test_partial_archive_skips_unchanged_file_and_only_adds_missing_artwork(self):
         self.prepare()

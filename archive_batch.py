@@ -115,7 +115,8 @@ def preview(root, archive):
     elif counts["new"]:
         signature = json.dumps(report, sort_keys=True).encode()
         report["token"] = hashlib.sha256(signature).hexdigest()[:24]
-        note = (f'{duplicates["matched_tracks"]} catalogue candidates, {duplicates["close_tracks"]} close in duration.'
+        note = (f'{duplicates["matched_tracks"]} catalogue candidates, {duplicates["close_tracks"]} close in duration. '
+                f'{len(duplicates["album_alerts"])} possible album matches.'
                 if duplicates["checked"] else "Catalogue check unavailable.")
         question = (f'Archive {counts["new"]} new files and skip {counts["identical"]} identical copies?\n'
                     f'{root} → {archive}\n{note} Keep the review folder intact.')

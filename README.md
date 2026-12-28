@@ -77,7 +77,7 @@ flowchart TD
     inspect -->|MP3 tracks| organise
     convert --> organise
     organise --> tag["Tag and rename in the same -to-review folder"]
-    tag --> compare["Compare final tags with catalog.json"]
+    tag --> compare["Save track and album matches in a JSON report"]
     compare --> check["Check archive for existing albums and files"]
     check -->|Conflict| resolve["Review existing versions"]
     resolve --> check
@@ -164,7 +164,19 @@ Build filenames from the reviewed tags. Replace path-sensitive characters such a
 
 ### 4. Check for duplicates and archive
 
-After tagging, the helper checks the final Artist and Title against the saved `catalog.json`. It flags matches within two seconds of the new recording’s duration for listening first. Other matches may be alternate performances. Keep the full release intact, including songs already in the DJ library.
+After each approved tagging step, the helper updates one JSON report for the whole review folder under `reports/`. It includes tracks tagged on earlier cards and excludes pending copies. The skill links the report and highlights possible album matches without pausing the batch. No tracks are removed or skipped because of a library match.
+
+To regenerate the report for an existing tagged folder, run
+
+```sh
+./swing review "/path/to/music-to-review"
+```
+
+This checks final MP3s with pack or wow labels. It leaves the music, archive and library catalogue untouched. The command prints the report path and counts. The filename includes a short identifier so different folders with the same name have separate reports.
+
+- **Tracks** — `tracks` includes unmatched files. Each `library_matches` entry shows the library path, evidence, duration difference and available sizes. The helper compares Artist and Title, or filenames after removing a leading track number. An equal byte count with duration within two seconds can flag a weak candidate. Equal size alone proves nothing. Older catalogues lack sizes, so the helper can check the size of an individual name or tag match in the configured library without scanning it.
+- **Albums** — `albums` groups discs by release. It compares artist and album names ignoring year prefixes, using folder evidence when tags are missing. `album_alerts` lists releases with matching album names. `all_tracks_matched` means each incoming track has a distinct same-album candidate. `partial` means some do. `album_name_only` calls for a closer look. The same song on an unrelated compilation counts only as a track match.
+- **Limitations** — Listen to confirm performances. `checked: false` means the catalogue comparison was unavailable. Check `warning` and `read_errors` before interpreting missing matches.
 
 Preview the archive for a completed review folder. This also checks the whole batch for duplicate candidates, including tracks tagged on separate cards.
 

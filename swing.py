@@ -17,7 +17,7 @@ from mutagen.mp3 import MP3, EasyMP3
 
 from artist_review import artist_review
 from archive_batch import archive_batch
-from duplicates import find_matches
+from duplicates import find_matches, save_review
 from catalog_mp3 import basic_tags, extract_track
 from library import configure, default_catalog, update
 from name_hints import DISC, candidate, suggest_tags
@@ -242,6 +242,8 @@ def main():
     settings = commands.add_parser("configure", help="Set the local reference library")
     settings.add_argument("--library", type=Path, help="Folder containing your collection")
     settings.add_argument("--archive", type=Path, help="Archive destination for complete releases")
+    review = commands.add_parser("review", help="Refresh the advisory library match report")
+    review.add_argument("folder", type=Path, help="Folder with tagged MP3s ready for listening")
     archive_cmd = commands.add_parser("archive", help="Preview duplicate checks and archive copies")
     archive_cmd.add_argument("folder", type=Path, help="Tagged review folder")
     archive_cmd.add_argument("--approve", help="Token for the exact user-approved archive preview")
@@ -259,6 +261,11 @@ def main():
     try:
         if args.command == "configure":
             return configure(args.library, args.archive)
+        if args.command == "review":
+            report = save_review(args.folder)
+            report.pop("matches")
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return
         if args.command == "archive":
             report = archive_batch(args.folder, args.approve)
             print(json.dumps(report, ensure_ascii=False, indent=2))

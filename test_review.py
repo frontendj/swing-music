@@ -1,0 +1,128 @@
+"""Verify the persisted listening report through the CLI."""
+import json
+import unittest
+from pathlib import Path
+
+from mutagen.id3 import ID3, TALB, TCON, TIT2, TPE1
+
+from test_library import LibrarySandbox
+
+
+class ReviewCLI(LibrarySandbox, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.review = self.home / "Batch-to-review"
+        self.review.mkdir()
+        self.cli("configure", "--library", self.library)
+
+    def track(self, rel, title="Song", album="1937 - Session", artist="Ella Fitzgerald"):
+        path = self.review / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((b"\xff\xfb\x90\x00" + bytes(413)) * 39)
+        tags = ID3()
+        for frame, value in ((TALB, album), (TIT2, title), (TPE1, artist), (TCON, "pack_01.26")):
+            tags.add(frame(encoding=3, text=value))
+        tags.save(path)
+        return path
+
+    def run_review(self, rows=None):
+        if rows is not None:
+            self.index.write_text(json.dumps({"tracks": rows}))
+        result = json.loads(self.cli("review", self.review).stdout)
+        file = Path(result["report"])
+        self.assertEqual(file.parent, self.repo.resolve() / "reports")
+        return json.loads(file.read_text())
+
+    def test_album_alert_and_independent_filename_and_tag_signals(self):
+        first = self.track("Ella/Session/CD1/01 - Ella Fitzgerald - Song.mp3")
+        self.track("Ella/Session/CD2/02 - Ella Fitzgerald - Another.mp3", "Another")
+        old = self.library / "Ella Fitzgerald - Song.mp3"
+        old.write_bytes(first.read_bytes())
+        report = self.run_review([
+            {"path": old.name, "album": "Session", "artist": "Ella Fitzgerald",
+             "title": "Old spelling", "duration_seconds": 1.1},
+            {"path": "old/renamed.mp3", "album": "SESSION", "artist": "Ella Fitzgerald",
+             "title": "ANOTHER", "duration_seconds": 1.2}])
+        self.assertTrue(report["checked"])
+        self.assertEqual(report["matched_tracks"], 2)
+        self.assertEqual(report["album_alerts"], ["Ella/Session"])
+        self.assertEqual(report["albums"][0]["status"], "all_tracks_matched")
+        a, b = report["tracks"]
+        match = a["library_matches"][0]
+        self.assertIn("filename", match["evidence"])
+        self.assertIn("size", match["evidence"])
+        self.assertEqual(match["size_source"], "file")
+        self.assertIn("artist_title", b["library_matches"][0]["evidence"])
+        self.assertIsNone(b["library_matches"][0]["size_bytes"])
+        self.assertEqual(list(self.review.rglob("*.json")), [])
+
+    def test_size_with_close_duration_is_weak_and_not_a_whole_album(self):
+        f = self.track("Session/one.mp3")
+        size = f.stat().st_size
+        report = self.run_review([
+            {"path": "other.mp3", "size_bytes": size, "duration_seconds": 1.0},
+            {"path": "different.mp3", "size_bytes": size, "duration_seconds": 87}])
+        match, = report["tracks"][0]["library_matches"]
+        self.assertEqual(match["path"], "other.mp3")
+        self.assertEqual(match["evidence"], ["size", "duration"])
+        self.assertEqual(report["album_alerts"], [])
+
+    def test_same_title_on_two_tracks_cannot_prove_a_complete_album(self):
+        self.track("Session/01.mp3")
+        self.track("Session/02.mp3")
+        report = self.run_review([{"path": "one.mp3", "album": "Session",
+                                   "artist": "Ella Fitzgerald", "title": "Song"}])
+        self.assertEqual(report["albums"][0]["status"], "partial")
+        self.assertEqual(len(report["batch_matches"]), 1)
+
+    def test_album_only_and_unmatched_tracks_remain_in_report(self):
+        self.track("Session/01.mp3")
+        self.track("Other/02.mp3", title="Different", album="Other")
+        report = self.run_review([{"path": "old.mp3", "album": "Session", "title": "Older title",
+                                   "artist": "Ella Fitzgerald"}])
+        self.assertEqual(report["album_alerts"], ["Session"])
+        self.assertEqual(report["matched_tracks"], 0)
+        self.assertEqual(len(report["tracks"]), 2)
+        self.assertEqual(report["albums"][1]["status"], "album_name_only")
+
+    def test_no_catalogue_and_pending_tracks_do_not_look_like_a_clean_batch(self):
+        self.track("Ready/song.mp3")
+        self.track("Pending/other.mp3")
+        (self.review / ".swing-work.json").write_text('{"pending":{"Pending/other.mp3":[]}}')
+        report = self.run_review()
+        self.assertFalse(report["checked"])
+        self.assertIsNone(report["matched_tracks"])
+        self.assertIn("warning", report)
+        self.assertEqual([t["path"] for t in report["tracks"]], ["Ready/song.mp3"])
+
+    def test_report_covers_earlier_cards_and_retains_nonmatches(self):
+        self.track("Ella/Session/01 - Song.mp3")
+        rows = [{"path": "Ella Fitzgerald/Session/Song.mp3", "title": "Song", "artist": "Ella Fitzgerald"}]
+        first = self.run_review(rows)
+        self.assertEqual(first["album_alerts"], ["Ella/Session"])
+        self.track("Other/01.mp3", "Other", "Other")
+        second = self.run_review()
+        self.assertEqual(second["track_count"], 2)
+        self.assertEqual(second["matched_tracks"], 1)
+        self.assertEqual(len(list((self.repo / "reports").glob("*.json"))), 1)
+        self.assertEqual(second["tracks"][1]["library_matches"], [])
+
+    def test_catalog_error_is_advisory(self):
+        self.track("Ready/one.mp3")
+        self.index.write_text("unreadable")
+        report = self.run_review()
+        self.assertFalse(report["checked"])
+        self.assertIn("warning", report)
+        self.assertEqual(report["track_count"], 1)
+
+    def test_full_album_match_still_permits_archive(self):
+        self.track("Ella/Session/01 - Song.mp3")
+        self.run_review([{"artist": "Ella Fitzgerald", "album": "Session",
+                          "title": "Song", "path": "DJ/Song.mp3"}])
+        archive = self.home / "Archive"
+        archive.mkdir()
+        self.cli("configure", "--archive", archive)
+        card = json.loads(self.cli("archive", self.review).stdout)
+        self.assertEqual(card["duplicates"]["albums"][0]["status"], "all_tracks_matched")
+        self.assertIn("confirmation", card)
+        self.assertEqual(card["summary"]["new"], 1)
