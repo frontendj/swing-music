@@ -1,6 +1,6 @@
 # Review duplicates and preview the archive
 
-After each approved tag action, read `duplicates` from its result. Link `duplicates.report`, the saved JSON for all tagged tracks so far. If missing or resuming a finished folder, run `"$repo/swing" review "$review"` to rebuild it. Keep the JSON outside the music folders. If the comparison fails, surface the warning and continue without retagging.
+After each approved tag action, read `duplicates` from its result. Lead with a link to `duplicates.html_report`, the self-contained listening report for the entire batch. Include `duplicates.report` as its JSON companion. The HTML file opens directly from disk. No server is needed. Recording links need local music files. If missing or resuming a finished folder, run `"$repo/swing" review "$review"` to regenerate both reports. Use the returned `html_report` and `report` paths. If `html_warning` is present, surface it and link the saved JSON. Keep both reports outside the music folders. If the comparison fails, surface the warning and continue without retagging.
 
 Summarise each album alert with its path, status and same-album track count out of total tracks. Separate matches in unrelated albums from possible repeat releases. Report which signals agree, including filename, artist and title, size and duration. Size plus duration alone is weak evidence. Do not call a match an identical recording or ask the user to decide before continuing. Always keep the full review batch available.
 
@@ -14,7 +14,7 @@ Verify the review folder contains the intended complete releases and artwork. Pr
 "$repo/swing" archive "$review"
 ```
 
-- Show counts per release and link a listening list outside the music folders. Use the nearest catalogue match for each track and retain other candidates in the detailed report. Separate matches within two seconds from other versions. Include library paths and duration differences. Highlight repeated Artist and Title within the batch.
+- Show counts per release and link the generated HTML listening report. Use the nearest catalogue match for each track and retain other candidates in the detailed report. Separate matches within two seconds from other versions. Include library paths and duration differences. Highlight repeated Artist and Title within the batch.
 - If `duplicates.checked` is false, show the warning. Never call an unchecked catalogue clean. Do not refresh the user's catalogue automatically.
 - A catalogue match alone never removes a song from the full archive. The user decides what to keep for DJ use after listening.
 - Report the configured destination, existing album folders, identical files and their locations, conflicts and excluded files. Check if an existing release contains other versions. If blocked, stop and show the conflicts. Never silently create a renamed album or overwrite an existing file. If nothing needs copying, report that and continue to listening.

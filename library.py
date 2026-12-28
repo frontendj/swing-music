@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from catalog_mp3 import catalogue
@@ -13,7 +14,8 @@ CONFIG = ROOT / "config.json"
 CATALOG = ROOT / "catalog.json"
 
 
-def write_json(target, data):
+@contextmanager
+def atomic_writer(target):
     if target.is_symlink():
         raise ValueError(f"Refusing to replace a symbolic link: {target}")
     stream = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent,
@@ -21,13 +23,18 @@ def write_json(target, data):
     temp = Path(stream.name)
     try:
         with stream:
-            json.dump(data, stream, ensure_ascii=False, indent=2)
-            stream.write("\n")
+            yield stream
             stream.flush()
             os.fsync(stream.fileno())
         temp.replace(target)
     finally:
         temp.unlink(missing_ok=True)
+
+
+def write_json(target, data):
+    with atomic_writer(target) as stream:
+        json.dump(data, stream, ensure_ascii=False, indent=2)
+        stream.write("\n")
 
 
 def load_config():

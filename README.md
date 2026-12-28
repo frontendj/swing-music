@@ -164,15 +164,17 @@ Build filenames from the reviewed tags. Replace path-sensitive characters such a
 
 ### 4. Check for duplicates and archive
 
-After each approved tagging step, the helper updates one JSON report for the whole review folder under `reports/`. It includes tracks tagged on earlier cards and excludes pending copies. The skill links the report and highlights possible album matches without pausing the batch. No tracks are removed or skipped because of a library match.
+After each approved tagging step, the helper updates a **standalone HTML listening report** and the corresponding JSON in `reports/`. Both cover all tagged tracks in the review folder, including earlier cards. Pending copies are excluded. The skill links the reports and highlights possible album matches without pausing the batch. No tracks are removed or skipped because of a library match.
 
-To regenerate the report for an existing tagged folder, run
+Open the HTML file directly in your browser. It contains the results and controls and works offline without a server or separate JSON file. Filter by album or match type, search the batch and expand a track to compare library recordings. Recording links open the original files on this computer. The music is not embedded. The report includes local paths, so keep it private.
+
+To regenerate both reports for an existing tagged folder, run
 
 ```sh
 ./swing review "/path/to/music-to-review"
 ```
 
-This checks final MP3s with pack or wow labels. It leaves the music, archive and library catalogue untouched. The command prints the report path and counts. The filename includes a short identifier so different folders with the same name have separate reports.
+This checks final MP3s with pack or wow labels. It leaves the music, archive and library catalogue untouched. The command prints the counts and both paths, `html_report` for reading and `report` for JSON. The filename includes a short identifier so different folders with the same name have separate reports.
 
 - **Tracks** — `tracks` includes unmatched files. Each `library_matches` entry shows the library path, evidence, duration difference and available sizes. The helper compares Artist and Title, or filenames after removing a leading track number. An equal byte count with duration within two seconds can flag a weak candidate. Equal size alone proves nothing. Older catalogues lack sizes, so the helper can check the size of an individual name or tag match in the configured library without scanning it.
 - **Albums** — `albums` groups discs by release. It compares artist and album names ignoring year prefixes, using folder evidence when tags are missing. `album_alerts` lists releases with matching album names. `all_tracks_matched` means each incoming track has a distinct same-album candidate. `partial` means some do. `album_name_only` calls for a closer look. The same song on an unrelated compilation counts only as a track match.

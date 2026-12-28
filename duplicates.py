@@ -8,9 +8,10 @@ from pathlib import Path
 
 from artist_review import canonical, key
 from catalog_mp3 import extract_track
-from library import ROOT, default_catalog, load_config, write_json
+from library import ROOT, atomic_writer, default_catalog, load_config, write_json
 from name_hints import DATE_PREFIX, GENERIC, candidate
 from processed import WORK_FILE, marker, release_dir
+from review_html import render
 
 
 def identity(track):
@@ -200,4 +201,13 @@ def save_review(root):
     suffix = hashlib.sha256(str(root).encode()).hexdigest()[:10]
     output = directory / f"{root.name}-{suffix}.json"
     write_json(output, report)
-    return dict(summary(report), report=str(output))
+    result = dict(summary(report), report=str(output))
+    html_file = output.with_suffix(".html")
+    try:
+        with atomic_writer(html_file) as stream:
+            stream.write(render(report))
+        result["html_report"] = str(html_file)
+    except Exception as exc:
+        # The JSON is already saved. Do not retry a successful tag action.
+        result["html_warning"] = f"Could not create the HTML report: {exc}"
+    return result

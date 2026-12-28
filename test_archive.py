@@ -123,6 +123,7 @@ class ArchiveCLI(LibrarySandbox, unittest.TestCase):
         self.assertEqual(applied["duplicates"]["matches"][0]["path"], self.rel)
         self.assertEqual(applied["duplicates"]["matches"][0]["artist"], "Ella Fitzgerald")
         report = Path(applied["duplicates"]["report"])
+        self.assertTrue(Path(applied["duplicates"]["html_report"]).is_file())
         saved = json.loads(report.read_text())
         self.assertEqual(saved["tracks"][0]["path"], self.rel)
         self.assertTrue(saved["checked"])

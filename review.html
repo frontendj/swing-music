@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Listening review · $folder</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#152f30;--muted:#596967;--cream:#faf8f1;--line:#dadbd0;--orange:#b4452a;--ochre:#996211;--teal:#11655d}
+body{margin:0;color:var(--ink);background:var(--cream);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1120px;width:92%;margin:auto}
+header{background:#103b3b;color:#fffaf0;overflow:hidden;border-bottom:5px solid #dfa551}
+header>div{position:relative;padding:35px 0 32px;isolation:isolate}
+.kicker,.labels,dt{font-size:11px;text-transform:uppercase;font-weight:700;letter-spacing:1.7px}
+.mast{color:#f6c982;display:flex;gap:13px;align-items:center}
+.mast:before{content:"";width:40px;border-block:1.5px solid;height:4px}
+h1,h2,dl,p{margin:0}
+h1,h2{font:normal 58px/1.08 Georgia,serif;letter-spacing:-1.6px}
+h1{margin:15px 0 7px}
+header p{color:#cde2d9;overflow-wrap:anywhere;max-width:60%}
+.disc{position:absolute;z-index:-1;right:2%;top:-80px;width:365px;aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 8px #0a2425,0 0 0 10px #c19c64,0 0 0 16px #103b3b,0 0 0 17px #c19c64;
+background:radial-gradient(circle,#fce3a4 0 2%,#092222 2.2% 3.7%,#cd5937 4% 27%,#f7b272 27.3% 27.8%,#cd5937 28% 30%,#071b1b 30.3% 34%,transparent 34.3%),
+conic-gradient(from 60deg,transparent 0%,#4c716d77 10%,transparent 20% 50%,#4c716d77 60%,transparent 70%),
+repeating-radial-gradient(circle,#091d1e 0 3px,#294848 3px 4px)}
+.disc:before,.disc:after{position:absolute;content:"";background:#e8c88a;height:1px;top:50%;width:180%;right:106%;box-shadow:0 7px #e8c88a,0 -7px #e8c88a}
+.disc:before{width:min(12vw,146px)}
+.disc:after{left:106%}
+dl{display:grid;grid-template-columns:repeat(4,1fr);padding:27px 0;border-bottom:1px solid var(--ink)}
+dl div{padding-left:12%;border-left:1px solid var(--line);display:flex;flex-direction:column-reverse;gap:7px}
+dl div:first-child{padding-left:0;border:0}
+dt{color:var(--muted);letter-spacing:1.3px}
+dd{margin:0;font:normal 40px/1 Georgia,serif}
+dl div:nth-child(3) dd,.alert{color:var(--orange)}
+section{margin-top:30px}
+h2{font-size:29px;letter-spacing:-.65px}
+.heading,.legend,.controls,.filters,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.legend,footer,.muted,.num,.delta,small,section p{color:var(--muted)}
+.legend,footer{font-size:13px}
+.legend span:before,.pill:before{display:inline-block;content:"";width:8px;height:8px;background:#d45934;border-radius:50%;margin-right:6px}
+.legend span+span:before{background:#dda448}
+.releases{margin:13px 0;border-top:1px solid var(--line)}
+.release{display:grid;grid-template-columns:minmax(0,2.5fr) 1fr .5fr minmax(170px,1fr);gap:20px;padding:13px 0;align-items:center;border-bottom:1px solid var(--line);font-size:14px}
+.release span:last-child{text-align:right}
+.group-name,.alert{font-weight:600;overflow-wrap:anywhere}
+.bar{display:flex;height:8px;border-radius:10px;background:#e4e5dc;overflow:hidden}
+.bar i{background:#d45934}
+.bar i+i{background:#dda448}
+.notice{padding:14px 18px;margin:12px 0;background:#f9e7d1;border-left:3px solid var(--orange);overflow-wrap:anywhere;color:var(--ink)}
+section p{font-size:14px;margin:7px 0 15px}
+button,input,select{font:inherit;font-size:14px;color:var(--ink);background:#fffef9;border:1px solid #cbd0c6;border-radius:6px;min-height:38px;padding:8px 12px}
+button,select,summary{cursor:pointer}
+button:hover,summary:hover{background:#edece2}
+:focus-visible{outline:3px solid #bd7843;outline-offset:2px}
+.controls{margin:12px 0}
+.filters{gap:5px;justify-content:flex-start}
+.filters button{font-size:13px;min-height:34px;padding:6px 10px}
+button[aria-pressed=true]{color:white;background:var(--ink);border-color:var(--ink)}
+button b{font-size:12px;margin-left:4px}
+#count{font-size:13px;color:var(--muted)}
+select{max-width:330px;text-overflow:ellipsis}
+input{width:270px}
+.grid{display:grid;align-items:center;grid-template-columns:36px minmax(0,1fr) 80px 105px 145px 16px;gap:16px;padding:13px 14px}
+.labels{background:#e7e9df;color:#4a605c;font-size:10px;letter-spacing:1.3px;border-top:1px solid var(--ink)}
+.length,.delta{text-align:right}
+.grid>:nth-child(5){justify-self:end}
+.track{border-bottom:1px solid var(--line)}
+.track[open]{background:#fffef9;box-shadow:inset 3px 0 var(--teal)}
+summary{list-style:none}
+summary::-webkit-details-marker{display:none}
+.song{min-width:0;overflow-wrap:anywhere}
+small{display:block;font-size:13px;margin-top:3px}
+.pill{font-size:12px;white-space:nowrap;font-weight:600;display:inline-flex;align-items:center;padding:4px 9px;border-radius:20px;background:#e8ebe5;color:#465c58}
+.pill:before{background:currentColor;width:6px;height:6px}
+.close{color:#9a341c;background:#fbe3d7}
+.other{color:#754b09;background:#f8ebc9}
+.arrow{height:8px;width:8px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0;justify-self:center}
+[open] .arrow{transform:rotate(225deg)}
+.comparison{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:10px 24px 24px 66px;font-size:14px;overflow-wrap:anywhere}
+.comparison>div+div{border-left:1px solid var(--line);padding-left:24px}
+.record strong{display:block;margin:6px 0}
+.record .kicker,.signals,a{color:var(--teal)}
+a{text-underline-offset:3px}
+code{display:block;white-space:normal;overflow-wrap:anywhere;font:12px/1.45 ui-monospace,monospace;color:var(--muted);margin-top:5px}
+.signals{font-size:12px;font-weight:600;margin-top:6px}
+.comparison>div>div+div:not(.signals){border-top:1px solid var(--line);margin-top:18px;padding-top:18px}
+footer{margin:28px 0 44px}
+[hidden]{display:none!important}
+@media(max-width:960px){
+.disc{right:-75px;width:300px;top:-48px}.disc:before{display:none}
+.grid{grid-template-columns:24px 1fr 52px 76px 138px 12px;gap:10px;padding:12px 6px}
+.release{grid-template-columns:2fr 1fr 70px 150px;gap:12px}
+dl div{padding-left:8%}dt{font-size:10px;letter-spacing:1px}
+}
+@media(max-width:700px){
+header>div{padding:24px 0}
+h1{font-size:clamp(30px,7.5vw,46px)}
+header p{font-size:12px;max-width:65%}.mast{font-size:9px;letter-spacing:1px;max-width:73%}.mast:before{width:18px;flex-shrink:0}
+.disc{right:-105px;width:200px;top:-19px}
+dl{grid-template-columns:1fr 1fr;row-gap:18px;padding:20px 0}
+dl div:nth-child(3){padding:0;border:0}dd{font-size:32px}
+.release{grid-template-columns:1fr auto;gap:5px 12px;font-size:13px}
+.bar{grid-row:2;grid-column:1}.release span:last-child{font-size:12px}
+section{margin-top:24px}
+.controls{gap:7px}.controls>select,.controls>input{width:100%;max-width:100%}
+.grid{grid-template-columns:24px minmax(0,1fr) auto 12px;gap:6px}
+.labels{display:none}
+.song{grid-column:2;grid-row:1 / 3}
+.num{font-size:12px;grid-row:1 / 3}
+.length{grid-column:3;grid-row:1;font-size:12px}
+.delta{display:none}.pill{grid-column:3;grid-row:2;font-size:10px;padding:3px 6px}
+.arrow{grid-column:4;grid-row:1 / 3}
+.comparison{grid-template-columns:1fr;padding:12px 16px;gap:18px}
+.comparison>div+div{padding:16px 0 0;border:0;border-top:1px solid var(--line)}
+}
+@media print{
+body{background:white;font-size:10pt}
+header{color:black;background:white}header p,.mast{color:black}
+.disc,.controls,.arrow,button{display:none!important}
+header>div,dl{padding:12px 0}h1{font-size:26pt}
+main,header>div{width:100%}
+.track,.release{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header><div>
+<div class="mast kicker">Swing music &nbsp; / &nbsp; $date</div>
+<h1>Listening review</h1>
+<p>$folder &nbsp; · &nbsp; $catalogue</p>
+<div class="disc" aria-hidden="true"></div>
+</div></header>
+<main>
+<dl>
+<div><dt>Tracks in batch</dt><dd>$total</dd></div>
+<div><dt>Possible matches</dt><dd>$candidates</dd></div>
+<div><dt>Within 2 seconds</dt><dd>$close</dd></div>
+<div><dt>Album alerts</dt><dd>$alerts</dd></div>
+</dl>
+$warnings
+<section>
+<div class="heading"><h2>Album overview</h2>
+<div class="legend"><span>Close duration</span><span>Other match</span></div></div>
+<div class="releases">$albums</div>
+<p>Bars show tracks with possible library matches. Album alerts require a matching album name and artist.</p>
+</section>
+<section>
+<div class="heading"><h2>Track comparison</h2><span id="count" role="status">$total tracks</span></div>
+<p>Open a row to compare recordings. A close duration is a clue. Listen before deciding whether two takes are the same.</p>
+<div class="controls" hidden>
+<div class="filters" role="group" aria-label="Match type">$filters</div>
+<button id="reset">Reset filters</button>
+</div>
+<div class="controls" hidden>
+<input id="query" type="search" placeholder="Search titles, artists or files" aria-label="Search review tracks">
+<select id="album" aria-label="Filter by album"><option value="">All albums</option>$options</select>
+</div>
+<div class="grid labels"><span>No.</span><span>Recording</span><span class="length">Length</span><span class="delta">Difference</span><span>Library match</span><span></span></div>
+<div id="list">$tracks</div>
+<p id="empty" hidden>No tracks match these filters. Try a different title or reset the filters.</p>
+</section>
+<footer><span>Recording links open local audio files on the original computer.</span><button id="print" hidden>Print report</button></footer>
+</main>
+<script>
+const rows = [...document.querySelectorAll('.track')];
+const buttons = [...document.querySelectorAll('[data-filter]')];
+const get = id => document.getElementById(id);
+const normal = value => value.normalize('NFC').toLowerCase();
+const text = rows.map(row => normal(row.querySelector('summary').textContent + ' ' + row.querySelector('code').textContent));
+let filter = 'all';
+function update(){
+  const words = normal(get('query').value.trim()).split(/\s+/);
+  const album = get('album').value;
+  let n = 0;
+  rows.forEach((row,i) => {
+    const state = row.dataset.state;
+    const ok = filter === 'all' || filter === state ||
+      (filter === 'matched' && (state === 'close' || state === 'other')) ||
+      (filter === 'repeat' && row.dataset.repeat === '1');
+    row.hidden = !(ok && (!album || row.dataset.album === album) && words.every(w => text[i].includes(w)));
+    if (!row.hidden) n++;
+  });
+  buttons.forEach(b => b.setAttribute('aria-pressed',String(filter === b.dataset.filter)));
+  get('count').textContent = n + ' of ' + rows.length + ' tracks';
+  get('empty').hidden = n > 0 || rows.length === 0;
+}
+buttons.forEach(b => b.onclick = () => { filter = b.dataset.filter; update(); });
+get('reset').onclick = () => { filter = 'all'; get('query').value = get('album').value = ''; update(); };
+get('query').oninput = get('album').onchange = update;
+get('print').onclick = () => window.print();
+get('print').hidden = false;
+if (rows.length) document.querySelectorAll('.controls').forEach(el => el.hidden = false);
+update();
+</script>
+</body>
+</html>

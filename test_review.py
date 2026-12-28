@@ -126,3 +126,35 @@ class ReviewCLI(LibrarySandbox, unittest.TestCase):
         self.assertEqual(card["duplicates"]["albums"][0]["status"], "all_tracks_matched")
         self.assertIn("confirmation", card)
         self.assertEqual(card["summary"]["new"], 1)
+
+    def test_standalone_html_includes_all_tracks_and_escapes_metadata(self):
+        self.track("Session/01.mp3", title="Song </script><img src=x>")
+        self.track("Session/02.mp3", title="Other & Things")
+        self.index.write_text(json.dumps({"tracks": [
+            {"path": "Ella/Old #1.mp3", "artist": "Ella Fitzgerald",
+             "album": "Session", "title": "Song </script><img src=x>", "duration_seconds": 1},
+            {"path": "Ella/Song.mp3", "artist": "Ella Fitzgerald",
+             "album": "Concert", "title": "Song </script><img src=x>", "duration_seconds": 160}
+        ]}))
+        result = json.loads(self.cli("review", self.review).stdout)
+        html = Path(result["html_report"])
+        self.assertEqual(html, Path(result["report"]).with_suffix(".html"))
+        body = html.read_text()
+        self.assertIn("Song &lt;/script&gt;&lt;img src=x&gt;", body)
+        self.assertNotIn("<img src=x>", body)
+        self.assertIn("Other &amp; Things", body)
+        self.assertIn("Old%20%231.mp3", body)
+        self.assertIn("Ella/Song.mp3", body)
+        self.assertNotIn("<script src", body)
+        self.assertNotIn("fetch(", body)
+        self.assertNotIn("https://", body)
+        self.assertEqual(len(list(self.review.rglob("*.html"))), 0)
+
+    def test_html_distinguishes_missing_catalogue_and_empty_review(self):
+        self.track("Album/01.mp3")
+        result = json.loads(self.cli("review", self.review).stdout)
+        html = Path(result["html_report"])
+        self.assertIn("Not checked", html.read_text())
+        (self.review / "Album/01.mp3").unlink()
+        self.cli("review", self.review)
+        self.assertIn("No tagged tracks", html.read_text())
