@@ -54,6 +54,7 @@
       offset += frame.length;
     }
     function replacement(){
+      if (id === 'TBPM' && value === undefined) return; // Drop the frame when cleared.
       // All allowed values fit in a single 7-bit size byte. UTF-8 plus trailing NUL.
       const raw = encoder.encode(value);
       append(Uint8Array.of(...encoder.encode(id),0,0,0,raw.length+2,0,0,3,...raw,0));
@@ -111,13 +112,11 @@
       <div class="edit-actions">
         <button class="star"></button>
         <label>BPM <input type="text" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="—"></label>
-        <button class="tap">Tap beat</button>
       </div>
-      <small>Type BPM and press Enter, or tap Space or any arrow key in the field.</small>
+      <small>Type or clear BPM and press Enter. Tap Space or any arrow key to count beats.</small>
       <span role="status"></span>`;
     const star = container.querySelector('.star');
     const input = container.querySelector('input');
-    const tap = container.querySelector('.tap');
     const status = container.querySelector('[role=status]');
     const title = row.querySelector('.song strong');
     const bpm = row.querySelector('.comparison > .record b');
@@ -147,10 +146,10 @@
       queue = queue.then(async () => {
         if (snapshot.tags[id] !== value) snapshot = await save(handle,row.dataset,snapshot,id,value);
         show();
-        status.textContent = 'Saved · ' + (id === 'TCOM' ? value : 'BPM ' + value);
+        status.textContent = 'Saved · ' + (id === 'TCOM' ? value : 'BPM ' + (value ?? 'cleared'));
         status.className = '';
       }).catch(error => {
-        if (id === 'TBPM' && input.value === value) input.value = snapshot.tags.TBPM || '';
+        if (id === 'TBPM' && input.value === (value ?? '')) input.value = snapshot.tags.TBPM || '';
         status.textContent = 'Save failed. ' + error.message;
         status.className = 'error';
       }).finally(() => {
@@ -174,12 +173,12 @@
       pending--;
       dirty = false;
       const value = input.value.trim();
-      if (cancel || !/^[1-9]\d{0,2}$/.test(value)){
+      if (cancel || (input.value !== '' && !/^[1-9]\d{0,2}$/.test(value))){
         input.value = snapshot.tags.TBPM || '';
         status.textContent = cancel ? '' : 'Enter a whole BPM from 1 to 999.';
         return;
       }
-      commit('TBPM',value);
+      commit('TBPM',value || undefined);
     }
     function beat(time){
       markDirty();
@@ -210,8 +209,6 @@
         finish(e.key === 'Escape');
       }
     };
-    tap.onmousedown = e => e.preventDefault();
-    tap.onclick = e => beat(e.timeStamp);
     input.onblur = () => finish(beats === 1);
   }
 

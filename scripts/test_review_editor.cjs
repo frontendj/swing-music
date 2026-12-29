@@ -36,6 +36,7 @@ async function test(browser, report, fixture) {
     await star.waitFor();
   };
   await open();
+  assert.equal(await page.locator('.editor button').count(), 1);
   await star.click();
   await wait('Saved · wow_');
   await input.fill('170');
@@ -56,8 +57,26 @@ async function test(browser, report, fixture) {
   await open();
   assert.equal(await input.inputValue(), '161');
   assert.equal(await star.getAttribute('aria-pressed'), 'true');
+  await input.fill('');
+  await input.press('Escape');
+  assert.equal(await input.inputValue(), '161');
+  await input.fill('');
+  await input.press('Enter');
+  await wait('Saved · BPM cleared');
+  await open();
+  assert.equal(await input.inputValue(), '');
+  assert.equal(await star.getAttribute('aria-pressed'), 'true');
   await star.click();
   await wait('Saved · pack_01.26');
+  await input.fill('140');
+  await input.press('Enter');
+  await wait('Saved · BPM 140');
+  await input.fill('');
+  await input.press('Tab');
+  await wait('Saved · BPM cleared');
+  await open();
+  assert.equal(await input.inputValue(), '');
+  assert.equal(await page.locator('.comparison > .record b').textContent(), 'BPM —');
   const bytes = await page.evaluate(async () =>
     Array.from(new Uint8Array(await (await window.fixture.getFile()).arrayBuffer())));
   assert.deepEqual(errors, []);

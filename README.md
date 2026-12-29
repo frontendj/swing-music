@@ -181,8 +181,8 @@ Audio plays from local files on this computer. The report includes private paths
 In desktop Chrome, click **Enable editing** and select the named `-to-review` folder. Expand a track to read its current tags. The controls on the review copy always edit that copy, even when you play a library match.
 
 - Click **☆ WOW** to set Composer to `wow_YY` for the current year. Click **★ WOW** to restore the exact `pack_MM.YY` from Genre. Genre stays unchanged.
-- Type a whole number in **BPM**. Press Enter or leave the field to save. Escape cancels the pending edit.
-- With the BPM field focused, tap Space or any arrow key once per beat. You can also click **Tap beat**. The estimate uses the elapsed time across all intervals. Only the display and saved value are rounded. Pause for 1.5 seconds to save and start a new count.
+- Type a whole number in **BPM** or clear the field to remove the BPM tag. Press Enter or leave the field to save. Escape cancels the pending edit.
+- With the BPM field focused, tap Space or any arrow key once per beat. The estimate uses the elapsed time across all intervals. Only the display and saved value are rounded. Pause for 1.5 seconds to save and start a new count.
 
 Wait for **Saved** before closing the report. The editor checks the recording and tags before writing, then verifies the saved file. It supports the ID3v2.4 format produced by the tagging helper. Unsupported tags and configured library or archive folders stay read-only. The HTML and JSON are snapshots. Re-enable editing to read live values as you open tracks, or regenerate both snapshots.
 

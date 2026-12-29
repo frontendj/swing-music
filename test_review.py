@@ -232,7 +232,7 @@ class ReviewCLI(LibrarySandbox, unittest.TestCase):
         original = ID3(BytesIO(before))
         result = ID3(BytesIO(saved))
         self.assertEqual(saved[result.size:], before[original.size:])
-        self.assertEqual(str(result["TBPM"]), "161")
-        self.assertEqual(set(result), set(original) | {"TBPM"})
+        self.assertNotIn("TBPM", result)
+        self.assertEqual(set(result), set(original))
         for key in original:
             self.assertEqual(result[key], original[key])
