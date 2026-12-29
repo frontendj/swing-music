@@ -158,3 +158,18 @@ class ReviewCLI(LibrarySandbox, unittest.TestCase):
         (self.review / "Album/01.mp3").unlink()
         self.cli("review", self.review)
         self.assertIn("No tagged tracks", html.read_text())
+
+    def test_offline_player_limits_media_to_local_recordings(self):
+        self.track("Session/01.mp3")
+        self.index.write_text(json.dumps({"tracks": [
+            {"path": path, "artist": "Ella Fitzgerald", "title": "Song"}
+            for path in ["one.mp3", "two.mp3", "../outside.mp3", "/absolute.mp3", "other.html"]
+        ]}))
+        result = json.loads(self.cli("review", self.review).stdout)
+        body = Path(result["html_report"]).read_text()
+        self.assertIn("media-src file:;", body)
+        self.assertEqual(body.count("<audio "), 1)
+        self.assertIn('<audio controls preload="none"', body)
+        self.assertEqual(body.count('<a href="file:'), 3)
+        self.assertIn("Play in order", body)
+        self.assertIn("Compare 10s", body)

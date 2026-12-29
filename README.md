@@ -166,7 +166,13 @@ Build filenames from the reviewed tags. Replace path-sensitive characters such a
 
 After each approved tagging step, the helper updates a **standalone HTML listening report** and the corresponding JSON in `reports/`. Both cover all tagged tracks in the review folder, including earlier cards. Pending copies are excluded. The skill links the reports and highlights possible album matches without pausing the batch. No tracks are removed or skipped because of a library match.
 
-Open the HTML file directly in your browser. It contains the results and controls and works offline without a server or separate JSON file. Filter by album or match type, search the batch and expand a track to compare library recordings. Recording links open the original files on this computer. The music is not embedded. The report includes local paths, so keep it private.
+Open the HTML file directly in your browser. It contains the results and controls and works offline without a server or separate JSON file. Filter by album or match type, search the batch and expand a track to compare library recordings.
+
+- Choose **Review** or any numbered **Library** copy to listen. Switching copies keeps the playback position. Select the same copy again to restart it.
+- **Compare 10s** plays the same ten-second passage from the review track and each available library copy. Use the audio timeline to pick a starting point first. A shorter copy starts at zero if the selected position is past its end.
+- **Play in order** plays the full review track followed by every available library copy. Stop playback with **Stop**, by closing the row or by filtering it out.
+
+Audio plays from local files on this computer. The report includes private paths and no embedded music. If your browser blocks local playback, open a recording via its title link or open the report directly in Chrome.
 
 To regenerate both reports for an existing tagged folder, run
 

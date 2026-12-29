@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Listening review · $folder</title>
 <style>
 *{box-sizing:border-box}
@@ -78,12 +78,27 @@ small{display:block;font-size:13px;margin-top:3px}
 [open] .arrow{transform:rotate(225deg)}
 .comparison{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:10px 24px 24px 66px;font-size:14px;overflow-wrap:anywhere}
 .comparison>div+div{border-left:1px solid var(--line);padding-left:24px}
+.record.active{border-left:3px solid var(--teal);padding-left:10px}
 .record strong{display:block;margin:6px 0}
 .record .kicker,.signals,a{color:var(--teal)}
 a{text-underline-offset:3px}
 code{display:block;white-space:normal;overflow-wrap:anywhere;font:12px/1.45 ui-monospace,monospace;color:var(--muted);margin-top:5px}
 .signals{font-size:12px;font-weight:600;margin-top:6px}
-.comparison>div>div+div:not(.signals){border-top:1px solid var(--line);margin-top:18px;padding-top:18px}
+.comparison>div+div>div+div{border-top:1px solid var(--line);margin-top:18px;padding-top:18px}
+.deck{position:sticky;top:0;z-index:1;background:#edf2e9;border-block:1px solid #d4ded3;margin:0 0 10px 3px;padding:12px 24px 12px 63px}
+.deck-line,.sources,.sequence,.transport{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.deck-line{justify-content:space-between;gap:10px}
+.sources{flex:1 1 310px;max-height:122px;overflow:auto;padding:4px;margin:-4px}
+.deck button{font-size:13px;font-weight:600;padding:6px 10px;min-height:34px;border-color:#b9cdc2;color:var(--teal)}
+.sources button:before{content:"▶";font-size:10px;margin-right:6px}
+.deck button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:white}
+.sequence button{background:transparent;border-color:var(--teal)}
+.sequence button:hover{background:#dbe8dd}
+.deck small{font-size:12px;margin-top:8px}
+.transport{border-top:1px solid #cadace;margin-top:10px;padding-top:10px;gap:10px}
+.transport audio{flex:1 1 300px;min-width:0;width:100%;height:40px}
+.transport output{flex:1 1 180px;color:var(--ink);font-size:13px;font-weight:600}
+.transport output.error{color:var(--orange)}
 footer{margin:28px 0 44px}
 [hidden]{display:none!important}
 @media(max-width:960px){
@@ -110,13 +125,15 @@ section{margin-top:24px}
 .length{grid-column:3;grid-row:1;font-size:12px}
 .delta{display:none}.pill{grid-column:3;grid-row:2;font-size:10px;padding:3px 6px}
 .arrow{grid-column:4;grid-row:1 / 3}
+.deck{padding:12px 14px}.transport audio{flex-basis:100%;order:1}
 .comparison{grid-template-columns:1fr;padding:12px 16px;gap:18px}
 .comparison>div+div{padding:16px 0 0;border:0;border-top:1px solid var(--line)}
 }
+@media(max-height:600px){.deck{position:static}}
 @media print{
 body{background:white;font-size:10pt}
 header{color:black;background:white}header p,.mast{color:black}
-.disc,.controls,.arrow,button{display:none!important}
+.deck,.disc,.controls,.arrow,button{display:none!important}
 header>div,dl{padding:12px 0}h1{font-size:26pt}
 main,header>div{width:100%}
 .track,.release{break-inside:avoid}
@@ -146,7 +163,7 @@ $warnings
 </section>
 <section>
 <div class="heading"><h2>Track comparison</h2><span id="count" role="status">$total tracks</span></div>
-<p>Open a row to compare recordings. A close duration is a clue. Listen before deciding whether two takes are the same.</p>
+<p>Open a row to play the review copy and compare any library matches. A close duration is a clue. Listen before deciding whether two takes are the same.</p>
 <div class="controls" hidden>
 <div class="filters" role="group" aria-label="Match type">$filters</div>
 <button id="reset">Reset filters</button>
@@ -161,12 +178,128 @@ $warnings
 </section>
 <footer><span>Recording links open local audio files on the original computer.</span><button id="print" hidden>Print report</button></footer>
 </main>
+<template id="deck">
+<div class="deck">
+  <div class="deck-line">
+    <div class="sources" role="group" aria-label="Play a recording"></div>
+    <div class="sequence">
+      <button class="order">Play in order</button>
+      <button class="sample">Compare 10s</button>
+    </div>
+  </div>
+  <small>Switch copies at the current time. Play in order starts from the beginning. Compare 10s repeats the same passage on each copy.</small>
+</div>
+</template>
+<div class="transport" id="transport" hidden>
+  <output aria-live="polite"></output>
+  <audio controls preload="none" aria-label="Recording playback"></audio>
+  <button id="stop">Stop</button>
+</div>
 <script>
 const rows = [...document.querySelectorAll('.track')];
 const buttons = [...document.querySelectorAll('[data-filter]')];
 const get = id => document.getElementById(id);
 const normal = value => value.normalize('NFC').toLowerCase();
 const text = rows.map(row => normal(row.querySelector('summary').textContent + ' ' + row.querySelector('code').textContent));
+// Share one player across the report. Load only a recording the listener requests.
+const transport = get('transport');
+const audio = transport.querySelector('audio');
+const message = transport.querySelector('output');
+let current = null;
+function stopPlayback(){
+  if (current) current.deck.copies[current.index].record.classList.remove('active');
+  current = null;
+  audio.pause();
+  audio.onerror = audio.onloadedmetadata = null;
+  audio.removeAttribute('src');
+  audio.load();
+  transport.hidden = true;
+  document.body.append(transport);
+  document.querySelectorAll('.deck [aria-pressed=true]').forEach(b => b.setAttribute('aria-pressed','false'));
+}
+get('stop').onclick = stopPlayback;
+
+function play(deck, index, mode, start){
+  const choice = deck.copies[index];
+  if (!current || current.deck !== deck) {
+    stopPlayback();
+    deck.append(transport);
+    transport.hidden = false;
+  }
+  audio.pause();
+  deck.copies.forEach(copy => copy.record.classList.toggle('active',copy === choice));
+  const item = current = {deck,index,mode,start};
+  const label = choice.button.textContent;
+  const progress = (index + 1) + ' of ' + deck.copies.length;
+  const status = mode === 'single' ? label :
+    label + ' · ' + (mode === 'sample' ? '10s clips' : 'In order') + ' · ' + progress;
+  message.className = '';
+  message.textContent = status;
+  deck.querySelectorAll('button:not(#stop)').forEach(b =>
+    b.setAttribute('aria-pressed', String(b === choice.button || b.classList.contains(mode))));
+  function failed(error){
+    if (current !== item) return;
+    message.className = 'error';
+    message.textContent = label + (error.name === 'NotAllowedError'
+      ? ' · Press play in the audio controls to continue.'
+      : ' · Cannot play this file. Check the recording link below or select another copy.');
+  }
+  audio.onerror = failed;
+  audio.onloadedmetadata = () => {
+    if (current !== item || !start) return;
+    if (start < audio.duration) audio.currentTime = start;
+    else message.textContent = status + ' · Shorter copy, starting at 0:00';
+  };
+  audio.src = choice.url;
+  audio.play().catch(failed);
+}
+
+function advance(){
+  const {deck,index,mode,start} = current;
+  if (mode === 'single') return;
+  if (index + 1 < deck.copies.length) {
+    play(deck, index + 1, mode, start);
+  } else {
+    audio.pause();
+    current.mode = 'single';
+    deck.querySelectorAll('.sequence button').forEach(b => b.setAttribute('aria-pressed','false'));
+    message.textContent = deck.copies[index].button.textContent + ' · Comparison complete';
+  }
+}
+audio.onended = () => { if (current && audio.ended) advance(); };
+audio.ontimeupdate = () => {
+  if (current?.mode === 'sample' && !audio.paused && !audio.seeking &&
+      audio.currentTime >= (current.start < audio.duration ? current.start : 0) + 10) advance();
+};
+
+for (const row of rows) {
+  const deck = get('deck').content.firstElementChild.cloneNode(true);
+  deck.copies = [];
+  const position = () => current?.deck === deck && !audio.ended ? audio.currentTime : 0;
+  row.querySelectorAll('.record').forEach((record,i) => {
+    const link = record.querySelector('a');
+    if (!link || link.protocol !== 'file:') return;
+    const index = deck.copies.length;
+    const button = document.createElement('button');
+    button.textContent = i ? 'Library ' + i : 'Review';
+    button.title = record.querySelector('code').textContent;
+    button.onclick = () => play(deck,index,'single',current?.deck === deck && current.index === index ? 0 : position());
+    deck.copies.push({button,record,url:link.href});
+    deck.querySelector('.sources').append(button);
+  });
+  if (!deck.copies.length) continue;
+  if (deck.copies.length === 1) {
+    deck.querySelector('.sequence').remove();
+    deck.querySelector('small').remove();
+  } else {
+    deck.querySelector('.order').onclick = () => play(deck,0,'order',0);
+    deck.querySelector('.sample').onclick = () => play(deck,0,'sample',position());
+  }
+  deck.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed','false'));
+  row.querySelector('.comparison').before(deck);
+  row.ontoggle = () => { if (!row.open && current?.deck === deck) stopPlayback(); };
+}
+
 let filter = 'all';
 function update(){
   const words = normal(get('query').value.trim()).split(/\s+/);
@@ -178,6 +311,7 @@ function update(){
       (filter === 'matched' && (state === 'close' || state === 'other')) ||
       (filter === 'repeat' && row.dataset.repeat === '1');
     row.hidden = !(ok && (!album || row.dataset.album === album) && words.every(w => text[i].includes(w)));
+    if (row.hidden && current && row.contains(current.deck)) stopPlayback();
     if (!row.hidden) n++;
   });
   buttons.forEach(b => b.setAttribute('aria-pressed',String(filter === b.dataset.filter)));
