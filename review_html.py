@@ -35,10 +35,12 @@ def status(track, checked):
     return "other" if track["library_matches"] else "none"
 
 
-def recording(track, root, label):
+def recording(track, root, label, signals=""):
     rel = Path(track["path"])
     size = track.get("size_bytes")
     size_text = f"{size:,} bytes" if size is not None else "Size unknown"
+    bpm = escape(str(track.get("bpm") or "—"))
+    evidence = f'<div class="signals">{signals}</div>' if signals else ""
     name = escape(track.get("title") or rel.stem)
     if root and not rel.is_absolute() and ".." not in rel.parts and rel.suffix.lower() in {
             ".mp3", ".m4a", ".ogg", ".wav", ".flac", ".aiff", ".opus"}:
@@ -46,8 +48,8 @@ def recording(track, root, label):
         name = f'<a href="{escape(url)}" target="_blank" rel="noopener">{name} ↗</a>'
     meta = " · ".join(escape(str(track[k])) for k in ("artist", "album", "year") if track.get(k))
     return (f'<div class="record"><div class="kicker">{label}</div><strong>{name}</strong>'
-            f'<div>{meta}</div><div>{duration(track.get("duration_seconds"))} · {size_text}</div>'
-            f'<code>{escape(str(rel))}</code></div>')
+            f'<div>{meta}</div><div>{duration(track.get("duration_seconds"))} · <b>BPM {bpm}</b> · {size_text}</div>'
+            f'<code>{escape(str(rel))}</code>{evidence}</div>')
 
 
 def track_row(track, group, state, repeated, report, library):
@@ -63,8 +65,7 @@ def track_row(track, group, state, repeated, report, library):
         signals = " · ".join(SIGNALS[s] for s in match["evidence"] if s in SIGNALS)
         delta = difference(match)
         label = f"Library {i} of {len(matches)} · Δ {delta}"
-        candidate_rows.append('<div>' + recording(match, library, label) +
-                              f'<div class="signals">{signals}</div></div>')
+        candidate_rows.append(recording(match, library, label, signals))
     alternatives = "".join(candidate_rows) or ("No library candidate found." if report["checked"]
                                                else "Library comparison unavailable.")
     album = escape(track.get("album") or "")
@@ -76,7 +77,7 @@ def track_row(track, group, state, repeated, report, library):
   <span class="delta">{difference(closest)}</span>
   <span class="pill {state}">{STATUS[state]}{n}</span><span class="arrow" aria-hidden="true"></span>
 </summary>
-<div class="comparison">{recording(track, report["source"], "Review copy")}<div>{alternatives}</div></div>
+<div class="comparison">{recording(track, report["source"], "Review copy")}<div class="library">{alternatives}</div></div>
 </details>'''
 
 

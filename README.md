@@ -168,9 +168,11 @@ After each approved tagging step, the helper updates a **standalone HTML listeni
 
 Open the HTML file directly in your browser. It contains the results and controls and works offline without a server or separate JSON file. Filter by album or match type, search the batch and expand a track to compare library recordings.
 
-- Choose **Review** or any numbered **Library** copy to listen. Switching copies keeps the playback position. Select the same copy again to restart it.
+- Choose **Review** or any numbered **Library** copy to listen. Switching copies keeps the playback position. Select the same copy again to restart it. Drag the timeline to seek or use the arrow keys while it has focus.
 - **Compare 10s** plays the same ten-second passage from the review track and each available library copy. Use the audio timeline to pick a starting point first. A shorter copy starts at zero if the selected position is past its end.
 - **Play in order** plays the full review track followed by every available library copy. Stop playback with **Stop**, by closing the row or by filtering it out.
+
+The active recording has a shaded background. The review copy stays visible while you switch between matches. **Stop** restores the full list. Each recording shows its own BPM tag, with a dash for missing values.
 
 Audio plays from local files on this computer. The report includes private paths and no embedded music. If your browser blocks local playback, open a recording via its title link or open the report directly in Chrome.
 

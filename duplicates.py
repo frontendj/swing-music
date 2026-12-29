@@ -95,7 +95,7 @@ def find_matches(tracks, library, *, final=False, folder=None):
                     evidence.append("album")
                 delta = abs(size - track["size_bytes"]) if size is not None else None
                 match.update(evidence=evidence, size_bytes=size, size_source=origin, difference_bytes=delta,
-                             artist=other.get("artist"), title=other.get("title"))
+                             artist=other.get("artist"), title=other.get("title"), bpm=other.get("bpm"))
             track.setdefault("library_matches", []).append(match)
         if final:
             track["library_matches"].sort(key=lambda m: (
@@ -139,7 +139,7 @@ def compare(root, paths):
         try:
             row = extract_track(root / rel, root)
             track = {k: row.get(k) for k in ("path", "artist", "title", "album", "album_artist",
-                                              "track", "year", "duration_seconds")}
+                                              "track", "year", "bpm", "duration_seconds")}
             track.update(size_bytes=(root / rel).stat().st_size, library_matches=[])
             tracks.append(track)
         except Exception as exc:

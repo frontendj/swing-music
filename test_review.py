@@ -3,7 +3,7 @@ import json
 import unittest
 from pathlib import Path
 
-from mutagen.id3 import ID3, TALB, TCON, TIT2, TPE1
+from mutagen.id3 import ID3, TALB, TCON, TIT2, TPE1, TBPM
 
 from test_library import LibrarySandbox
 
@@ -169,7 +169,25 @@ class ReviewCLI(LibrarySandbox, unittest.TestCase):
         body = Path(result["html_report"]).read_text()
         self.assertIn("media-src file:;", body)
         self.assertEqual(body.count("<audio "), 1)
-        self.assertIn('<audio controls preload="none"', body)
+        self.assertIn('<audio preload="none"', body)
+        self.assertNotIn('<audio controls', body)
+        self.assertIn('id="seek" type="range"', body)
         self.assertEqual(body.count('<a href="file:'), 3)
         self.assertIn("Play in order", body)
         self.assertIn("Compare 10s", body)
+
+    def test_recording_details_include_independent_bpm_tags(self):
+        self.track("Session/01.mp3")
+        song = self.track("Session/02.mp3", title="Second")
+        tags = ID3(song)
+        tags.add(TBPM(encoding=3, text="158"))
+        tags.save(song)
+        report = self.run_review([{"path": "library.mp3", "title": "Song",
+                                   "artist": "Ella Fitzgerald", "bpm": "172"}])
+        first, second = report["tracks"]
+        self.assertIsNone(first["bpm"])
+        self.assertEqual(first["library_matches"][0]["bpm"], "172")
+        self.assertEqual(second["bpm"], "158")
+        html = next((self.repo / "reports").glob("*.html")).read_text()
+        for label in ("BPM —", "BPM 172", "BPM 158"):
+            self.assertIn(label, html)
