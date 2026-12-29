@@ -176,11 +176,21 @@ The active recording has a shaded background. The review copy stays visible whil
 
 Audio plays from local files on this computer. The report includes private paths and no embedded music. If your browser blocks local playback, open a recording via its title link or open the report directly in Chrome.
 
-#### Mark favourites and measure tempo
+#### Choose tracks and measure tempo
 
 In desktop Chrome, click **Enable editing** and select the named `-to-review` folder. Expand a track to read its current tags. The controls on the review copy always edit that copy, even when you play a library match.
 
-- Click **☆ WOW** to set Composer to `wow_YY` for the current year. Click **★ WOW** to restore the exact `pack_MM.YY` from Genre. Genre stays unchanged.
+Choose one action for each review copy. Click the selected action again to return to **Undecided**.
+
+| Action | Effect |
+| --- | --- |
+| **★ WOW** | Accept the track and set Composer to `wow_YY` for the current year. |
+| **Accept** | Include the track in your picks. |
+| **Reject** | Leave the track out of your picks. The file stays in place. |
+
+Leaving WOW restores the exact `pack_MM.YY` from Genre. The **Accepted** filter includes WOW tracks. Use **WOW** to see just those favourites. The first decision creates `swing-decisions.json` in the review folder. The file records each choice by relative path and audio hash. It stays out of the archive. After reopening the HTML, enable editing to load your latest choices. Regenerating the report also updates the JSON snapshot, where both WOW and Accept have `decision` set to `accepted`.
+
+To measure tempo, use the BPM field on the review copy.
 - Type a whole number in **BPM** or clear the field to remove the BPM tag. Press Enter or leave the field to save. Escape cancels the pending edit.
 - With the BPM field focused, tap Space or any arrow key once per beat. The estimate uses the elapsed time across all intervals. Only the display and saved value are rounded. Pause for 1.5 seconds to save and start a new count.
 

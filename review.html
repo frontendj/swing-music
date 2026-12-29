@@ -119,8 +119,20 @@ code{display:block;white-space:normal;overflow-wrap:anywhere;font:12px/1.45 ui-m
 .editor small,.editor [role=status]{display:block;font-size:12px;margin-top:6px}
 .editor [role=status],.edit-bar.done{color:var(--teal)}
 .editor [role=status].error,.edit-bar .error{color:var(--orange)}
+.choices{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.choices button{min-width:72px;font-weight:600;min-height:34px;padding:6px 12px}
+.choices .star{color:#825400;border-color:#be8b30}
+.choices [data-choice=accepted]{color:var(--teal);border-color:var(--teal)}
+.choices [data-choice=rejected]{color:var(--orange);border-color:var(--orange)}
+.choices [data-choice=accepted][aria-pressed=true]{background:var(--teal);color:white}
+.choices [data-choice=rejected][aria-pressed=true]{background:var(--orange);color:white}
+.choices [role=status]{font-size:12px;color:var(--muted)}
+.choices [role=status].error{color:var(--orange)}
+.decision-label{font-size:12px;font-weight:600;display:inline-block;margin-left:8px}
+[data-decision=accepted] .decision-label{color:var(--teal)}
+[data-decision=rejected] .decision-label{color:var(--orange)}
 .award{color:#a16509}
-.star[aria-pressed=true]{background:#ffedba;border-color:#d6a33e;color:#744500}
+.choices .star[aria-pressed=true]{background:#ffedba;border-color:#d6a33e;color:#744500}
 button:disabled{opacity:.65;cursor:default}
 footer{margin:28px 0 44px}
 [hidden]{display:none!important}
@@ -157,7 +169,7 @@ section{margin-top:24px}
 @media print{
 body{background:white;font-size:10pt}
 header{color:black;background:white}header p,.mast{color:black}
-.edit-bar,.editor,.deck,.disc,.controls,.arrow,button{display:none!important}
+.edit-bar,.editor,.choices,.deck,.disc,.controls,.arrow,button{display:none!important}
 header>div,dl{padding:12px 0}h1{font-size:26pt}
 main,header>div{width:100%}
 .track,.release{break-inside:avoid}
@@ -197,6 +209,10 @@ $warnings
 </div>
 <div class="controls" hidden>
 <input id="query" type="search" placeholder="Search titles, artists or files" aria-label="Search review tracks">
+<select id="decision-filter" aria-label="Filter by decision" hidden>
+<option value="">All decisions</option><option value="undecided">Undecided</option>
+<option value="accepted">Accepted</option><option value="wow">WOW</option><option value="rejected">Rejected</option>
+</select>
 <select id="album" aria-label="Filter by album"><option value="">All albums</option>$options</select>
 </div>
 <div class="grid labels"><span>No.</span><span>Recording</span><span class="length">Length</span><span class="delta">Difference</span><span>Library match</span><span></span></div>
@@ -384,17 +400,22 @@ for (const row of rows) {
   row.ontoggle = () => { if (!row.open && current?.deck === deck) stopPlayback(); };
 }
 
+function matchesDecision(row,decision){
+  return !decision || decision === row.dataset.decision ||
+    (decision === 'accepted' && row.dataset.decision === 'wow');
+}
 let filter = 'all';
 function update(){
   const words = normal(get('query').value.trim()).split(/\s+/);
   const album = get('album').value;
+  const decision = get('decision-filter').value;
   let n = 0;
   rows.forEach((row,i) => {
     const state = row.dataset.state;
     const ok = filter === 'all' || filter === state ||
       (filter === 'matched' && (state === 'close' || state === 'other')) ||
       (filter === 'repeat' && row.dataset.repeat === '1');
-    row.hidden = !(ok && (!album || row.dataset.album === album) && words.every(w => text[i].includes(w)));
+    row.hidden = !(ok && matchesDecision(row,decision) && (!album || row.dataset.album === album) && words.every(w => text[i].includes(w)));
     if (row.hidden && current && row.contains(current.deck)) stopPlayback();
     if (!row.hidden) n++;
   });
@@ -403,8 +424,8 @@ function update(){
   get('empty').hidden = n > 0 || rows.length === 0;
 }
 buttons.forEach(b => b.onclick = () => { filter = b.dataset.filter; update(); });
-get('reset').onclick = () => { filter = 'all'; get('query').value = get('album').value = ''; update(); };
-get('query').oninput = get('album').onchange = update;
+get('reset').onclick = () => { filter = 'all'; get('query').value = get('album').value = get('decision-filter').value = ''; update(); };
+get('query').oninput = get('album').onchange = get('decision-filter').onchange = update;
 get('print').onclick = () => window.print();
 get('print').hidden = false;
 if (rows.length) document.querySelectorAll('.controls').forEach(el => el.hidden = false);

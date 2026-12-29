@@ -178,6 +178,67 @@ def check_final_tracks(root, paths):
     return summary(compare(root, paths))
 
 
+def review_audio_hash(root, track):
+    """Bind edits to the audio after the ID3 block, which survives our tag changes."""
+    genre = track.get("genre") or ""
+    if not root or not re.fullmatch(r"pack_(?:0[1-9]|1[0-2])\.\d{2}", genre):
+        return None
+    path = root / track["path"]
+    try:
+        if not path.is_relative_to(root) or path.resolve() != path or path.suffix.lower() != ".mp3":
+            return None
+        with path.open("rb") as stream:
+            header = stream.read(10)
+            if len(header) != 10 or header[:6] != b"ID3\x04\0\0" or max(header[6:]) >= 128:
+                return None
+            size = sum(b << (7 * i) for i, b in enumerate(reversed(header[6:])))
+            stream.seek(size, 1)
+            digest = hashlib.sha256()
+            while chunk := stream.read(1024 * 1024):
+                digest.update(chunk)
+    except (OSError, RuntimeError):
+        return None
+    return digest.hexdigest()
+
+
+def attach_decisions(root, report):
+    """Import only decisions bound to this path and recording in the working folder."""
+    if not root.name.endswith("-to-review"):
+        return
+    try:
+        config = load_config()
+        protected = [Path(config[k]).resolve() for k in ("library", "archive") if config.get(k)]
+        if any(root.is_relative_to(p) or p.is_relative_to(root) for p in protected):
+            return
+    except (ValueError, OSError, RuntimeError):
+        return
+
+    path = root / "swing-decisions.json"
+    choices = {}
+    try:
+        if path.is_symlink():
+            raise ValueError("Unexpected link")
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("tracks"), dict):
+                raise ValueError("Unknown format")
+            choices = data["tracks"]
+    except (OSError, ValueError) as exc:
+        report["decision_warning"] = f"Could not read swing-decisions.json. {exc}"
+
+    for track in report["tracks"]:
+        digest = review_audio_hash(root, track)
+        if not digest:
+            continue
+        track.update(audio_hash=digest, decision="undecided")
+        saved = choices.get(track["path"])
+        if (isinstance(saved, dict) and saved.get("audio_hash") == digest
+                and saved.get("decision") in ("accepted", "rejected")):
+            track["decision"] = saved["decision"]
+        if re.fullmatch(r"wow_\d{2}", track.get("composer") or ""):
+            track["decision"] = "accepted"
+
+
 def save_review(root):
     """Refresh a single report across tag cards. Never repeat tagging to retry a lookup."""
     root = root.expanduser().resolve()
@@ -192,6 +253,7 @@ def save_review(root):
              and not p.is_symlink() and p.is_file()
              and p.relative_to(root).as_posix() not in pending and marker(p)]
     report = compare(root, paths)
+    attach_decisions(root, report)
     report.update(source=str(root), reviewed_at=datetime.now(timezone.utc).isoformat(),
                   track_count=len(paths), pending_tracks=len(pending))
     directory = ROOT / "reports"

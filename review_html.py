@@ -1,5 +1,4 @@
 """Render a self-contained, offline listening report from a review snapshot."""
-import hashlib
 import re
 from collections import Counter, defaultdict
 from datetime import datetime
@@ -54,38 +53,23 @@ def recording(track, root, label, signals=""):
             f'<code>{escape(str(rel))}</code>{evidence}</div>')
 
 
-def edit_fields(root, track):
-    """Bind edits to the audio after the ID3 block, which survives our tag changes."""
-    genre = track.get("genre") or ""
-    if not root or not re.fullmatch(r"pack_(?:0[1-9]|1[0-2])\.\d{2}", genre):
+def edit_fields(track):
+    if not track.get("audio_hash"):
         return ""
-    path = root / track["path"]
-    try:
-        if not path.is_relative_to(root) or path.resolve() != path or path.suffix.lower() != ".mp3":
-            return ""
-        with path.open("rb") as stream:
-            header = stream.read(10)
-            if len(header) != 10 or header[:6] != b"ID3\x04\0\0" or max(header[6:]) >= 128:
-                return ""
-            size = sum(b << (7 * i) for i, b in enumerate(reversed(header[6:])))
-            stream.seek(size, 1)
-            digest = hashlib.sha256()
-            while chunk := stream.read(1024 * 1024):
-                digest.update(chunk)
-    except (OSError, RuntimeError):
-        return ""
-    return (f' data-audio-hash="{digest.hexdigest()}" data-pack="{genre}"'
-            f' data-path="{escape(track["path"])}" data-size="{track["size_bytes"]}"')
+    choice = "wow" if re.fullmatch(r"wow_\d{2}", track.get("composer") or "") else track["decision"]
+    return (f' data-audio-hash="{track["audio_hash"]}" data-pack="{escape(track["genre"])}"'
+            f' data-path="{escape(track["path"])}" data-size="{track["size_bytes"]}"'
+            f' data-decision="{escape(choice)}"')
 
 
-def track_row(track, group, state, repeated, report, library, editable):
+def track_row(track, group, state, repeated, report, library):
     matches = track["library_matches"]
     closest = next((m for m in matches if m["close_duration"]), matches[0] if matches else {})
     track_no = str(track.get("track") or "—").split("/")[0]
     title = escape(track.get("title") or Path(track["path"]).stem)
     if re.fullmatch(r"wow_\d{2}", track.get("composer") or ""):
         title += ' <span class="award" aria-label="WOW">★</span>'
-    fields = edit_fields(editable, track)
+    fields = edit_fields(track)
     artist = escape(track.get("artist") or "Unknown artist")
     extra = " · Repeated in batch" if repeated else ""
     n = f" ×{len(matches)}" if len(matches) > 1 else ""
@@ -113,17 +97,11 @@ def track_row(track, group, state, repeated, report, library, editable):
 def render(report):
     template = Template(Path(__file__).with_name("review.html").read_text(encoding="utf-8"))
     checked = report["checked"]
-    root = Path(report["source"])
-    editable = library = None
+    editable = any(t.get("audio_hash") for t in report["tracks"])
     try:
-        config = load_config()
-        library = config.get("library")
-        protected = [Path(config[k]).resolve() for k in ("library", "archive") if config.get(k)]
-        if root.name.endswith("-to-review") and not any(
-                root.is_relative_to(p) or p.is_relative_to(root) for p in protected):
-            editable = root
+        library = load_config().get("library")
     except (ValueError, OSError, RuntimeError):
-        pass
+        library = None
     repeated = {path for group in report.get("batch_matches", []) for path in group}
     albums = {a["path"]: a for a in report["albums"]}
     groups = defaultdict(list)
@@ -137,7 +115,7 @@ def render(report):
         rows.append((state, path, track))
     group_ids = {path: i for i, path in enumerate(groups)}
     by_priority = sorted(rows, key=lambda item: list(STATUS).index(item[0]))
-    tracks = "".join(track_row(t, group_ids[path], state, t["path"] in repeated, report, library, editable)
+    tracks = "".join(track_row(t, group_ids[path], state, t["path"] in repeated, report, library)
                      for state, path, t in by_priority)
 
     album_rows = []
@@ -164,6 +142,8 @@ def render(report):
     warnings = []
     if report.get("warning"):
         warnings.append(report["warning"])
+    if report.get("decision_warning"):
+        warnings.append(report["decision_warning"])
     if report["pending_tracks"]:
         warnings.append(f'{report["pending_tracks"]} pending tracks excluded.')
     for row in report["read_errors"]:

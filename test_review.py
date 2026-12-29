@@ -206,6 +206,7 @@ class ReviewCLI(LibrarySandbox, unittest.TestCase):
         track, = report["tracks"]
         self.assertEqual(track["genre"], "pack_01.26")
         self.assertEqual(track["composer"], "wow_26")
+        self.assertEqual(track["decision"], "accepted")
         html = next((self.repo / "reports").glob("*.html")).read_text()
         self.assertEqual(html.count('data-audio-hash="'), 1)
         self.assertIn('data-pack="pack_01.26"', html)
@@ -236,3 +237,22 @@ class ReviewCLI(LibrarySandbox, unittest.TestCase):
         self.assertEqual(set(result), set(original))
         for key in original:
             self.assertEqual(result[key], original[key])
+
+    def test_decisions_survive_tags_but_not_replaced_recordings(self):
+        song = self.track("Music/song.mp3")
+        original = self.run_review([])["tracks"][0]
+        self.assertEqual(original["decision"], "undecided")
+        decisions = self.review / "swing-decisions.json"
+        decisions.write_text(json.dumps({"version": 1, "tracks": {original["path"]: {
+            "audio_hash": original["audio_hash"], "decision": "accepted"}}}))
+        tags = ID3(song)
+        tags.add(TBPM(encoding=3, text="160"))
+        tags.save(song)
+        self.assertEqual(self.run_review([])["tracks"][0]["decision"], "accepted")
+        html = next((self.repo / "reports").glob("*.html")).read_text()
+        self.assertIn('data-decision="accepted"', html)
+        song.write_bytes(song.read_bytes() + b"changed")
+        self.assertEqual(self.run_review([])["tracks"][0]["decision"], "undecided")
+        decisions.write_text("broken")
+        self.assertIn("decision_warning", self.run_review([]))
+        self.assertEqual(decisions.read_text(), "broken")

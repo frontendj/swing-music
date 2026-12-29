@@ -107,57 +107,83 @@
   window.addEventListener('beforeunload', e => {
     if (pending) { e.preventDefault(); e.returnValue = ''; }
   });
-  function editor(row, container, handle, snapshot){
+  function editor(row, container, handle, snapshot, folder){
     container.innerHTML = `
       <div class="edit-actions">
-        <button class="star"></button>
         <label>BPM <input type="text" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="—"></label>
       </div>
       <small>Type or clear BPM and press Enter. Tap Space or any arrow key to count beats.</small>
       <span role="status"></span>`;
-    const star = container.querySelector('.star');
     const input = container.querySelector('input');
     const status = container.querySelector('[role=status]');
-    const title = row.querySelector('.song strong');
     const bpm = row.querySelector('.comparison > .record b');
-    function show(){
-      const selected = snapshot.tags.TCOM !== row.dataset.pack;
-      star.setAttribute('aria-pressed', String(selected));
-      star.textContent = selected ? '★ WOW' : '☆ WOW';
-      star.title = 'Set Composer to ' + (selected ? row.dataset.pack : wow());
-      title.querySelector('.award')?.remove();
-      if (selected) {
-        const badge = document.createElement('span');
-        badge.className = 'award';
-        badge.textContent = ' ★';
-        badge.setAttribute('aria-label','WOW');
-        title.append(badge);
-      }
+    function showBpm(){
       bpm.textContent = 'BPM ' + (snapshot.tags.TBPM || '—');
     }
     input.value = snapshot.tags.TBPM || '';
-    show();
-    let queue = Promise.resolve();
-    function commit(id,value){
+    showBpm();
+    const selected = snapshot.tags.TCOM !== row.dataset.pack;
+    if (selected || row.dataset.decision === 'wow'){
+      displayDecision(row,selected ? 'wow' : 'undecided');
+      updateDecisions();
+    }
+    async function setComposer(value){
+      if (snapshot.tags.TCOM !== value){
+        snapshot = await save(handle,row.dataset,snapshot,'TCOM',value);
+      } else {
+        const fresh = await read(handle,row.dataset,true);
+        check(equal(fresh.bytes,snapshot.bytes), 'Tags changed elsewhere. Reopen the report.');
+      }
+    }
+    const group = row.querySelector('.choices');
+    const feedback = group.querySelector('[role=status]');
+    const controls = group.querySelectorAll('button');
+    feedback.textContent = '';
+    for (const button of controls){
+      button.disabled = false;
+      button.onclick = () => {
+        const choice = button.dataset.choice === row.dataset.decision ? 'undecided' : button.dataset.choice;
+        pending++;
+        controls.forEach(b => b.disabled = true);
+        feedback.className = '';
+        feedback.textContent = 'Saving…';
+        queue = queue.then(async () => {
+          const original = snapshot.tags.TCOM;
+          const composer = choice === 'wow' ? wow() : row.dataset.pack;
+          try {
+            await writeChoice(folder,row,choice,() => setComposer(composer));
+          } catch (error) {
+            if (snapshot.tags.TCOM !== original) await setComposer(original);
+            throw error;
+          }
+          displayDecision(row,choice);
+          updateDecisions();
+          feedback.textContent = 'Saved · ' + (original === composer ? labels[choice] : composer);
+        }).catch(error => {
+          feedback.className = 'error';
+          feedback.textContent = 'Check decision. ' + error.message;
+        }).finally(() => {
+          pending--;
+          controls.forEach(b => b.disabled = false);
+        });
+      };
+    }
+
+    function commitBpm(value){
       pending++;
       status.className = '';
       status.textContent = 'Saving…';
-      if (id === 'TCOM') star.disabled = true;
       queue = queue.then(async () => {
-        if (snapshot.tags[id] !== value) snapshot = await save(handle,row.dataset,snapshot,id,value);
-        show();
-        status.textContent = 'Saved · ' + (id === 'TCOM' ? value : 'BPM ' + (value ?? 'cleared'));
+        if (snapshot.tags.TBPM !== value) snapshot = await save(handle,row.dataset,snapshot,'TBPM',value);
+        showBpm();
+        status.textContent = 'Saved · BPM ' + (value ?? 'cleared');
         status.className = '';
       }).catch(error => {
-        if (id === 'TBPM' && input.value === (value ?? '')) input.value = snapshot.tags.TBPM || '';
+        if (input.value === (value ?? '')) input.value = snapshot.tags.TBPM || '';
         status.textContent = 'Save failed. ' + error.message;
         status.className = 'error';
-      }).finally(() => {
-        if (id === 'TCOM') star.disabled = false;
-        pending--;
-      });
+      }).finally(() => { pending--; });
     }
-    star.onclick = () => commit('TCOM', snapshot.tags.TCOM === row.dataset.pack ? wow() : row.dataset.pack);
 
     let dirty = false, timer, first, beats = 0, tempo;
     function markDirty(){
@@ -178,7 +204,7 @@
         status.textContent = cancel ? '' : 'Enter a whole BPM from 1 to 999.';
         return;
       }
-      commit('TBPM',value || undefined);
+      commitBpm(value || undefined);
     }
     function beat(time){
       markDirty();
@@ -212,6 +238,95 @@
     input.onblur = () => finish(beats === 1);
   }
 
+  // Serialize choices and tag changes. Only entering or leaving WOW changes Composer.
+  const decisionsFile = 'swing-decisions.json';
+  const labels = {wow:'WOW',accepted:'Accepted',rejected:'Rejected',undecided:'Undecided'};
+  const decisionFilter = document.getElementById('decision-filter');
+  let queue = Promise.resolve();
+
+  async function readChoices(file){
+    const text = await (await file.getFile()).text();
+    if (!text) return {version:1,tracks:{}};
+    const data = JSON.parse(text);
+    check(data?.version === 1 && data.tracks && typeof data.tracks === 'object' && !Array.isArray(data.tracks),
+          'Unrecognised swing-decisions.json. Check the file before saving.');
+    return data;
+  }
+  function decisionFor(data,row){
+    const entry = data.tracks[row.dataset.path];
+    if (entry?.audio_hash !== row.dataset.audioHash) return null;
+    if (entry.decision === 'accepted' && entry.wow) return 'wow';
+    return ['accepted','rejected','undecided'].includes(entry.decision) ? entry.decision : null;
+  }
+  function displayDecision(row,choice){
+    row.dataset.decision = choice;
+    const selected = choice === 'wow';
+    const star = row.querySelector('.star');
+    star.textContent = selected ? '★ WOW' : '☆ WOW';
+    star.title = selected ? 'Restore ' + row.dataset.pack : 'Accept and set Composer to ' + wow();
+    const title = row.querySelector('.song strong');
+    title.querySelector('.award')?.remove();
+    if (selected) title.insertAdjacentHTML('beforeend','<span class="award" aria-label="WOW"> ★</span>');
+    row.querySelector('.decision-label').textContent = choice === 'undecided' || selected ? '' : labels[choice];
+    row.querySelectorAll('[data-choice]').forEach(button =>
+      button.setAttribute('aria-pressed',String(button.dataset.choice === choice)));
+  }
+  function updateDecisions(){
+    for (const option of decisionFilter.options){
+      if (!option.value) continue;
+      const count = eligible.filter(row => matchesDecision(row,option.value)).length;
+      option.textContent = labels[option.value] + ' (' + count + ')';
+    }
+    update();
+  }
+  async function loadChoices(folder){
+    let data;
+    try {
+      data = await readChoices(await folder.getFileHandle(decisionsFile));
+    } catch (error) {
+      if (error.name !== 'NotFoundError') throw error;
+      data = {tracks:{}};
+    }
+    for (const row of eligible){
+      row.savedChoice = decisionFor(data,row);
+      displayDecision(row,row.savedChoice ?? row.dataset.decision);
+    }
+    updateDecisions();
+  }
+  async function writeChoice(folder,row,choice,applyComposer){
+    const file = await folder.getFileHandle(decisionsFile,{create:true});
+    const stream = await file.createWritable({mode:'exclusive'});
+    try {
+      const data = await readChoices(file);
+      check(decisionFor(data,row) === row.savedChoice, 'Decision changed elsewhere. Reopen this report.');
+      data.tracks[row.dataset.path] = {
+        audio_hash:row.dataset.audioHash,
+        decision:choice === 'wow' ? 'accepted' : choice,
+        wow:choice === 'wow'
+      };
+      await stream.write(JSON.stringify(data,null,2) + '\n');
+      await applyComposer();
+      await stream.close();
+    } catch (error) {
+      await stream.abort().catch(()=>{});
+      throw error;
+    }
+    row.savedChoice = choice;
+  }
+  for (const row of eligible){
+    row.querySelector('.song strong').insertAdjacentHTML('afterend','<span class="decision-label"></span>');
+    row.querySelector('.comparison > .record').insertAdjacentHTML('beforeend',`
+      <div class="choices" role="group" aria-label="Review decision">
+        <button class="star" data-choice="wow" disabled>☆ WOW</button>
+        <button data-choice="accepted" disabled>Accept</button>
+        <button data-choice="rejected" disabled>Reject</button>
+        <span role="status">Enable editing to save decisions</span>
+      </div>`);
+    displayDecision(row,row.dataset.decision);
+  }
+  decisionFilter.hidden = false;
+  updateDecisions();
+
   async function open(row,root){
     const record = row.querySelector('.comparison > .record');
     if (record.querySelector('.editor')) return;
@@ -226,7 +341,7 @@
       let dir = root;
       for (const part of parts) dir = await dir.getDirectoryHandle(part);
       const handle = await dir.getFileHandle(name);
-      editor(row,container,handle,await read(handle,row.dataset,true));
+      editor(row,container,handle,await read(handle,row.dataset,true),root);
     } catch (error) {
       container.textContent = 'Read-only. ' + error.message;
     }
@@ -235,15 +350,16 @@
   bar.hidden = false;
   if (!window.showDirectoryPicker || !crypto.subtle){
     enable.hidden = true;
-    info.textContent = 'Open this file directly in Chrome to edit WOW and BPM.';
+    info.textContent = 'Open this file directly in Chrome to save decisions, WOW and BPM.';
     return;
   }
-  info.textContent = 'Choose ' + bar.dataset.folder + ' to save WOW and BPM directly to review MP3s.';
+  info.textContent = 'Choose ' + bar.dataset.folder + ' to save decisions, WOW and BPM.';
   enable.onclick = async () => {
     enable.disabled = true;
     try {
       const folder = await window.showDirectoryPicker({mode:'readwrite'});
       check(folder.name.normalize() === bar.dataset.folder.normalize(), 'Choose ' + bar.dataset.folder + ' for this report.');
+      await loadChoices(folder);
       for (const row of eligible){
         row.addEventListener('toggle', () => { if (row.open) open(row,folder); });
         if (row.open) open(row,folder);
@@ -251,7 +367,7 @@
       enable.hidden = true;
       bar.classList.add('done');
       info.className = '';
-      info.textContent = 'Editing ' + folder.name + ' · WOW and BPM save directly to the review copy.';
+      info.textContent = 'Editing ' + folder.name + ' · WOW counts as accepted. Click the selected action again to undo. No files are moved or deleted.';
     } catch (error) {
       enable.disabled = false;
       info.className = 'error';
