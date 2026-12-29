@@ -1,9 +1,12 @@
 """Verify the persisted listening report through the CLI."""
 import json
+import os
+import subprocess
 import unittest
+from io import BytesIO
 from pathlib import Path
 
-from mutagen.id3 import ID3, TALB, TCON, TIT2, TPE1, TBPM
+from mutagen.id3 import ID3, TALB, TCON, TIT2, TPE1, TBPM, TCOM, APIC
 
 from test_library import LibrarySandbox
 
@@ -191,3 +194,45 @@ class ReviewCLI(LibrarySandbox, unittest.TestCase):
         html = next((self.repo / "reports").glob("*.html")).read_text()
         for label in ("BPM —", "BPM 172", "BPM 158"):
             self.assertIn(label, html)
+
+    def test_editor_identifies_only_review_audio_and_exposes_pack_for_undo(self):
+        song = self.track("Session/01.mp3")
+        tags = ID3(song)
+        tags.add(TCOM(encoding=3, text="wow_26"))
+        tags.save(song)
+        old = song.read_bytes()
+        report = self.run_review([{"path": "library.mp3", "title": "Song",
+                                   "artist": "Ella Fitzgerald", "genre": "pack_12.25"}])
+        track, = report["tracks"]
+        self.assertEqual(track["genre"], "pack_01.26")
+        self.assertEqual(track["composer"], "wow_26")
+        html = next((self.repo / "reports").glob("*.html")).read_text()
+        self.assertEqual(html.count('data-audio-hash="'), 1)
+        self.assertIn('data-pack="pack_01.26"', html)
+        self.assertIn('data-folder="Batch-to-review"', html)
+        self.assertIn("showDirectoryPicker", html)
+        self.assertEqual(song.read_bytes(), old)
+        self.cli("configure", "--archive", self.review)
+        self.run_review()
+        html = next((self.repo / "reports").glob("*.html")).read_text()
+        self.assertNotIn('data-audio-hash="', html)
+
+    @unittest.skipUnless(os.environ.get("SWING_BROWSER_TEST"), "Optional Node and Playwright test")
+    def test_browser_writes_only_review_dj_frames(self):
+        song = self.track("fixture.mp3")
+        tags = ID3(song)
+        tags.add(TCOM(encoding=3, text="pack_01.26"))
+        tags.add(APIC(mime="image/jpeg", type=3, desc="art", data=bytes(range(256)) * 16))
+        tags.save(song)
+        before = song.read_bytes()
+        self.run_review([])
+        report = next((self.repo / "reports").glob("*.html"))
+        script = Path(__file__).with_name("scripts") / "test_review_editor.cjs"
+        saved = subprocess.check_output(["node", script, report, song])
+        original = ID3(BytesIO(before))
+        result = ID3(BytesIO(saved))
+        self.assertEqual(saved[result.size:], before[original.size:])
+        self.assertEqual(str(result["TBPM"]), "161")
+        self.assertEqual(set(result), set(original) | {"TBPM"})
+        for key in original:
+            self.assertEqual(result[key], original[key])

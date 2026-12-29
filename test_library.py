@@ -19,7 +19,7 @@ class LibrarySandbox:
         self.repo = self.home / "test checkout"
         self.repo.mkdir()
         for source in Path(__file__).resolve().parent.iterdir():
-            if source.suffix == ".py" or source.name in {"artist_rules.json", "swing", "review.html"}:
+            if source.suffix == ".py" or source.name in {"artist_rules.json", "swing", "review.html", "review_editor.js"}:
                 shutil.copy(source, self.repo)
         (self.repo / ".venv").symlink_to(sys.prefix, target_is_directory=True)
         self.library = self.home / "All music"

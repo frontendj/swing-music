@@ -108,6 +108,20 @@ code{display:block;white-space:normal;overflow-wrap:anywhere;font:12px/1.45 ui-m
 #mute{min-width:76px}
 .transport output{flex:1 1 180px;color:var(--ink);font-size:13px;font-weight:600}
 .transport output.error{color:var(--orange)}
+.edit-bar,.edit-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.edit-bar{padding:12px 14px;background:#efece0;border-radius:8px;margin:12px 0;font-size:14px}
+.edit-bar span{flex:1 1 190px;overflow-wrap:anywhere}
+#enable{color:white;background:var(--teal);border-color:var(--teal);font-weight:600}
+.editor{border-top:1px solid #c6d3c9;margin-top:12px;padding-top:12px}
+.editor label{font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px}
+.editor input{width:72px;text-align:center;font-weight:600}
+.editor button{padding:7px 10px;font-weight:600}
+.editor small,.editor [role=status]{display:block;font-size:12px;margin-top:6px}
+.editor [role=status],.edit-bar.done{color:var(--teal)}
+.editor [role=status].error,.edit-bar .error{color:var(--orange)}
+.award{color:#a16509}
+.star[aria-pressed=true]{background:#ffedba;border-color:#d6a33e;color:#744500}
+button:disabled{opacity:.65;cursor:default}
 footer{margin:28px 0 44px}
 [hidden]{display:none!important}
 @media(max-width:960px){
@@ -143,7 +157,7 @@ section{margin-top:24px}
 @media print{
 body{background:white;font-size:10pt}
 header{color:black;background:white}header p,.mast{color:black}
-.deck,.disc,.controls,.arrow,button{display:none!important}
+.edit-bar,.editor,.deck,.disc,.controls,.arrow,button{display:none!important}
 header>div,dl{padding:12px 0}h1{font-size:26pt}
 main,header>div{width:100%}
 .track,.release{break-inside:avoid}
@@ -174,6 +188,9 @@ $warnings
 <section>
 <div class="heading"><h2>Track comparison</h2><span id="count" role="status">$total tracks</span></div>
 <p>Open a row to play the review copy and compare any library matches. A close duration is a clue. Listen before deciding whether two takes are the same.</p>
+<div class="edit-bar" hidden data-folder="$folder">
+<button id="enable">Enable editing</button><span role="status"></span>
+</div>
 <div class="controls" hidden>
 <div class="filters" role="group" aria-label="Match type">$filters</div>
 <button id="reset">Reset filters</button>
@@ -392,6 +409,9 @@ get('print').onclick = () => window.print();
 get('print').hidden = false;
 if (rows.length) document.querySelectorAll('.controls').forEach(el => el.hidden = false);
 update();
+</script>
+<script>
+$editor
 </script>
 </body>
 </html>

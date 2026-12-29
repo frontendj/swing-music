@@ -139,7 +139,7 @@ def compare(root, paths):
         try:
             row = extract_track(root / rel, root)
             track = {k: row.get(k) for k in ("path", "artist", "title", "album", "album_artist",
-                                              "track", "year", "bpm", "duration_seconds")}
+                                              "track", "year", "bpm", "genre", "composer", "duration_seconds")}
             track.update(size_bytes=(root / rel).stat().st_size, library_matches=[])
             tracks.append(track)
         except Exception as exc:
