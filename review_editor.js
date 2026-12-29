@@ -240,7 +240,7 @@
 
   // Serialize choices and tag changes. Only entering or leaving WOW changes Composer.
   const decisionsFile = 'swing-decisions.json';
-  const labels = {wow:'WOW',accepted:'Accepted',rejected:'Rejected',undecided:'Undecided'};
+  const labels = {wow:'WOW',accepted:'Accepted',rejected:'Rejected',undecided:'Unreviewed'};
   const decisionFilter = document.getElementById('decision-filter');
   let queue = Promise.resolve();
 

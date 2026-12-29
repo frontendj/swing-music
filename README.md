@@ -180,7 +180,9 @@ Audio plays from local files on this computer. The report includes private paths
 
 In desktop Chrome, click **Enable editing** and select the named `-to-review` folder. Expand a track to read its current tags. The controls on the review copy always edit that copy, even when you play a library match.
 
-Choose one action for each review copy. Click the selected action again to return to **Undecided**.
+Choose one action for each review copy. Click the selected action again to return to **Unreviewed**.
+
+**Unreviewed only** shows tracks with no WOW, Accept or Reject decision. Its count follows the search, album and match filters. Once you save a decision the track leaves this view. Editing BPM alone keeps it in the list. Click the button again to see all decisions.
 
 | Action | Effect |
 | --- | --- |

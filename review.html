@@ -202,6 +202,7 @@ $warnings
 <p>Open a row to play the review copy and compare any library matches. A close duration is a clue. Listen before deciding whether two takes are the same.</p>
 <div class="edit-bar" hidden data-folder="$folder">
 <button id="enable">Enable editing</button><span role="status"></span>
+<button id="unreviewed" aria-pressed="false" title="Show only tracks without WOW, Accept or Reject">Unreviewed only <b>0</b></button>
 </div>
 <div class="controls" hidden>
 <div class="filters" role="group" aria-label="Match type">$filters</div>
@@ -210,7 +211,7 @@ $warnings
 <div class="controls" hidden>
 <input id="query" type="search" placeholder="Search titles, artists or files" aria-label="Search review tracks">
 <select id="decision-filter" aria-label="Filter by decision" hidden>
-<option value="">All decisions</option><option value="undecided">Undecided</option>
+<option value="">All decisions</option><option value="undecided">Unreviewed</option>
 <option value="accepted">Accepted</option><option value="wow">WOW</option><option value="rejected">Rejected</option>
 </select>
 <select id="album" aria-label="Filter by album"><option value="">All albums</option>$options</select>
@@ -409,21 +410,30 @@ function update(){
   const words = normal(get('query').value.trim()).split(/\s+/);
   const album = get('album').value;
   const decision = get('decision-filter').value;
-  let n = 0;
+  let n = 0, remaining = 0;
   rows.forEach((row,i) => {
     const state = row.dataset.state;
     const ok = filter === 'all' || filter === state ||
       (filter === 'matched' && (state === 'close' || state === 'other')) ||
       (filter === 'repeat' && row.dataset.repeat === '1');
-    row.hidden = !(ok && matchesDecision(row,decision) && (!album || row.dataset.album === album) && words.every(w => text[i].includes(w)));
+    const matches = ok && (!album || row.dataset.album === album) && words.every(w => text[i].includes(w));
+    if (matches && matchesDecision(row,'undecided')) remaining++;
+    row.hidden = !(matches && matchesDecision(row,decision));
     if (row.hidden && current && row.contains(current.deck)) stopPlayback();
     if (!row.hidden) n++;
   });
   buttons.forEach(b => b.setAttribute('aria-pressed',String(filter === b.dataset.filter)));
+  get('unreviewed').setAttribute('aria-pressed',String(decision === 'undecided'));
+  get('unreviewed').querySelector('b').textContent = remaining;
   get('count').textContent = n + ' of ' + rows.length + ' tracks';
   get('empty').hidden = n > 0 || rows.length === 0;
 }
 buttons.forEach(b => b.onclick = () => { filter = b.dataset.filter; update(); });
+get('unreviewed').onclick = () => {
+  const menu = get('decision-filter');
+  menu.value = menu.value === 'undecided' ? '' : 'undecided';
+  update();
+};
 get('reset').onclick = () => { filter = 'all'; get('query').value = get('album').value = get('decision-filter').value = ''; update(); };
 get('query').oninput = get('album').onchange = get('decision-filter').onchange = update;
 get('print').onclick = () => window.print();
