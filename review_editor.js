@@ -5,6 +5,13 @@
   const bar = document.querySelector('.edit-bar');
   const enable = bar.querySelector('button');
   const info = bar.querySelector('span');
+  const autoAdvance = get('auto-advance');
+  const autoEnabled = () => autoAdvance.getAttribute('aria-pressed') === 'true';
+  autoAdvance.onclick = () => {
+    const on = !autoEnabled();
+    autoAdvance.setAttribute('aria-pressed',String(on));
+    autoAdvance.textContent = 'Auto-advance · ' + (on ? 'On' : 'Off');
+  };
   const encoder = new TextEncoder();
   const decoder = new TextDecoder('utf-8', {fatal:true});
   const wow = () => 'wow_' + String(new Date().getFullYear()).slice(-2);
@@ -143,6 +150,8 @@
       button.disabled = false;
       button.onclick = () => {
         const choice = button.dataset.choice === row.dataset.decision ? 'undecided' : button.dataset.choice;
+        const advanceAfterSave = autoEnabled() && choice !== 'undecided';
+        const playingAtClick = current;
         pending++;
         controls.forEach(b => b.disabled = true);
         feedback.className = '';
@@ -156,9 +165,16 @@
             if (snapshot.tags.TCOM !== original) await setComposer(original);
             throw error;
           }
+          // Avoid interrupting a manual change of track while the write was pending.
+          const advance = advanceAfterSave && autoEnabled() && row.open && !row.hidden &&
+            current === playingAtClick;
           displayDecision(row,choice);
           updateDecisions();
           feedback.textContent = 'Saved · ' + (original === composer ? labels[choice] : composer);
+          if (advance) {
+            const saved = labels[choice] + ' · ' + row.querySelector('.song strong').textContent;
+            info.textContent = previewNext(row) ? saved : saved + ' · End of filtered list';
+          }
         }).catch(error => {
           feedback.className = 'error';
           feedback.textContent = 'Check decision. ' + error.message;
@@ -271,7 +287,108 @@
     row.querySelectorAll('[data-choice]').forEach(button =>
       button.setAttribute('aria-pressed',String(button.dataset.choice === choice)));
   }
+  const purge = get('purge');
+  const dialog = get('purge-dialog');
+  const result = get('purge-result');
+  const confirmDelete = get('purge-confirm');
+  const rejected = () => eligible.filter(row =>
+    row.savedChoice === 'rejected' && row.dataset.decision === 'rejected');
+
+  function refreshBanner(){
+    const n = rejected().length;
+    purge.hidden = !n;
+    purge.textContent = 'Permanently delete ' + n + ' rejected review ' + (n === 1 ? 'file' : 'files') + '…';
+  }
+  async function locate(root,row){
+    const parts = row.dataset.path.split('/');
+    check(parts.every(p => p && p !== '.' && p !== '..' && !p.includes('\\')) && /\.mp3$/i.test(parts.at(-1)));
+    const name = parts.pop();
+    let dir = root;
+    for (const part of parts) dir = await dir.getDirectoryHandle(part);
+    return {dir,name,handle:await dir.getFileHandle(name)};
+  }
+  function dropRow(row){
+    if (current && row.contains(current.deck)) stopPlayback();
+    const i = rows.indexOf(row);
+    rows.splice(i,1);
+    text.splice(i,1);
+    eligible.splice(eligible.indexOf(row),1);
+    row.remove();
+  }
+  async function deleteRejected(folder,targets){
+    const file = await folder.getFileHandle(decisionsFile);
+    const stream = await file.createWritable({mode:'exclusive'});
+    let data, removed = 0;
+    try {
+      data = await readChoices(file);
+      for (const row of targets){
+        const entry = data.tracks[row.dataset.path];
+        check(decisionFor(data,row) === 'rejected' && entry.wow === false &&
+          row.dataset.decision === 'rejected', 'A decision changed. Reopen the report.');
+      }
+      for (const row of targets){
+        const {dir,name,handle} = await locate(folder,row);
+        const snapshot = await read(handle,row.dataset,true);
+        check(snapshot.tags.TCOM === row.dataset.pack, 'Composer changed. Check the track before deletion.');
+        if (current && row.contains(current.deck)) stopPlayback();
+        await dir.removeEntry(name);
+        removed++;
+        delete data.tracks[row.dataset.path];
+        dropRow(row);
+      }
+    } finally {
+      if (removed) {
+        try {
+          await stream.write(JSON.stringify(data,null,2) + '\n');
+          await stream.close();
+        } catch (error) {
+          await stream.abort().catch(()=>{});
+          throw new Error('Could not update the decisions file. ' + error.message);
+        }
+      } else await stream.abort();
+    }
+  }
+  function enableDeletion(folder){
+    purge.onclick = () => {
+      if (pending) {
+        result.textContent = 'Wait for pending edits to finish, then try again.';
+        return;
+      }
+      const targets = rejected();
+      if (!targets.length) return;
+      get('purge-list').replaceChildren(...targets.map(row => {
+        const item = document.createElement('li');
+        item.textContent = row.dataset.path;
+        return item;
+      }));
+      confirmDelete.textContent = 'Delete permanently (' + targets.length + ')';
+      dialog.showModal();
+      confirmDelete.onclick = async () => {
+        if (pending) return;
+        pending++;
+        confirmDelete.disabled = get('purge-cancel').disabled = true;
+        dialog.oncancel = e => e.preventDefault();
+        const before = rows.length;
+        let error = '';
+        try {
+          await deleteRejected(folder,targets);
+        } catch (e) {
+          error = ' Stopped. ' + e.message;
+        } finally {
+          pending--;
+          confirmDelete.disabled = get('purge-cancel').disabled = false;
+          dialog.oncancel = null;
+          dialog.close();
+          updateDecisions();
+          result.textContent = 'Deleted ' + (before - rows.length) + ' of ' + targets.length +
+            ' review files.' + error + ' Report totals above reflect the original snapshot.';
+        }
+      };
+    };
+  }
+
   function updateDecisions(){
+    refreshBanner();
     for (const option of decisionFilter.options){
       if (!option.value) continue;
       const count = eligible.filter(row => matchesDecision(row,option.value)).length;
@@ -287,7 +404,15 @@
       if (error.name !== 'NotFoundError') throw error;
       data = {tracks:{}};
     }
-    for (const row of eligible){
+    // A saved HTML snapshot may still list files removed in an earlier session.
+    for (const row of [...eligible]){
+      try {
+        await locate(folder,row);
+      } catch (error) {
+        if (error.name !== 'NotFoundError') throw error;
+        dropRow(row);
+        continue;
+      }
       row.savedChoice = decisionFor(data,row);
       displayDecision(row,row.savedChoice ?? row.dataset.decision);
     }
@@ -316,10 +441,12 @@
   for (const row of eligible){
     row.querySelector('.song strong').insertAdjacentHTML('afterend','<span class="decision-label"></span>');
     row.querySelector('.comparison > .record').insertAdjacentHTML('beforeend',`
-      <div class="choices" role="group" aria-label="Review decision">
-        <button class="star" data-choice="wow" disabled>☆ WOW</button>
-        <button data-choice="accepted" disabled>Accept</button>
-        <button data-choice="rejected" disabled>Reject</button>
+      <div class="choices">
+        <div class="decision-group" role="group" aria-label="Review decision">
+          <button class="star" data-choice="wow" disabled>☆ WOW</button>
+          <button data-choice="accepted" disabled>Accept</button>
+          <button data-choice="rejected" disabled>Reject</button>
+        </div>
         <span role="status">Enable editing to save decisions</span>
       </div>`);
     displayDecision(row,row.dataset.decision);
@@ -335,12 +462,7 @@
     container.textContent = 'Reading tags…';
     record.append(container);
     try {
-      const parts = row.dataset.path.split('/');
-      check(parts.every(p => p && p !== '.' && p !== '..') && /\.mp3$/i.test(parts.at(-1)));
-      const name = parts.pop();
-      let dir = root;
-      for (const part of parts) dir = await dir.getDirectoryHandle(part);
-      const handle = await dir.getFileHandle(name);
+      const {handle} = await locate(root,row);
       editor(row,container,handle,await read(handle,row.dataset,true),root);
     } catch (error) {
       container.textContent = 'Read-only. ' + error.message;
@@ -364,10 +486,12 @@
         row.addEventListener('toggle', () => { if (row.open) open(row,folder); });
         if (row.open) open(row,folder);
       }
+      enableDeletion(folder);
       enable.hidden = true;
+      autoAdvance.hidden = false;
       bar.classList.add('done');
       info.className = '';
-      info.textContent = 'Editing ' + folder.name + ' · WOW counts as accepted. Click the selected action again to undo. No files are moved or deleted.';
+      info.textContent = 'Editing ' + folder.name + ' · WOW counts as accepted. Click the selected action again to undo. Reject keeps the file until you confirm deletion at the bottom.';
     } catch (error) {
       enable.disabled = false;
       info.className = 'error';

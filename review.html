@@ -80,10 +80,6 @@ small{display:block;font-size:13px;margin-top:3px}
 .record{border-radius:8px;padding:14px;background:#f6f5ef}
 .record.active{background:#d4ebe1}
 .library{display:grid;gap:10px}
-@media screen{
-  .deck.playing+.comparison .library .record:not(.active){display:none}
-  .deck.playing+.comparison .library:not(:has(.active)){display:none}
-}
 .record strong{display:block;margin:6px 0}
 .record .kicker,.signals,a{color:var(--teal)}
 a{text-underline-offset:3px}
@@ -111,6 +107,7 @@ code{display:block;white-space:normal;overflow-wrap:anywhere;font:12px/1.45 ui-m
 .edit-bar,.edit-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .edit-bar{padding:12px 14px;background:#efece0;border-radius:8px;margin:12px 0;font-size:14px}
 .edit-bar span{flex:1 1 190px;overflow-wrap:anywhere}
+#auto-advance[aria-pressed=true]{background:var(--teal);border-color:var(--teal)}
 #enable{color:white;background:var(--teal);border-color:var(--teal);font-weight:600}
 .editor{border-top:1px solid #c6d3c9;margin-top:12px;padding-top:12px}
 .editor label{font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px}
@@ -120,10 +117,13 @@ code{display:block;white-space:normal;overflow-wrap:anywhere;font:12px/1.45 ui-m
 .editor [role=status],.edit-bar.done{color:var(--teal)}
 .editor [role=status].error,.edit-bar .error{color:var(--orange)}
 .choices{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
-.choices button{min-width:72px;font-weight:600;min-height:34px;padding:6px 12px}
-.choices .star{color:#825400;border-color:#be8b30}
-.choices [data-choice=accepted]{color:var(--teal);border-color:var(--teal)}
-.choices [data-choice=rejected]{color:var(--orange);border-color:var(--orange)}
+.decision-group{display:inline-grid;grid-template-columns:repeat(3,1fr);border:1px solid #a7b6ab;border-radius:8px;overflow:hidden;background:#fffef9}
+.decision-group button{border:0;border-radius:0;min-height:36px;padding:6px clamp(5px,1vw,12px);font-weight:600;white-space:nowrap}
+.decision-group button+button{border-left:1px solid #bcc8bf}
+.decision-group button:focus-visible{outline-offset:-3px}
+.choices .star{color:#825400}
+.choices [data-choice=accepted]{color:var(--teal)}
+.choices [data-choice=rejected]{color:var(--orange)}
 .choices [data-choice=accepted][aria-pressed=true]{background:var(--teal);color:white}
 .choices [data-choice=rejected][aria-pressed=true]{background:var(--orange);color:white}
 .choices [role=status]{font-size:12px;color:var(--muted)}
@@ -132,9 +132,19 @@ code{display:block;white-space:normal;overflow-wrap:anywhere;font:12px/1.45 ui-m
 [data-decision=accepted] .decision-label{color:var(--teal)}
 [data-decision=rejected] .decision-label{color:var(--orange)}
 .award{color:#a16509}
-.choices .star[aria-pressed=true]{background:#ffedba;border-color:#d6a33e;color:#744500}
+.choices .star[aria-pressed=true]{background:#ffedba;color:#744500}
 button:disabled{opacity:.65;cursor:default}
-footer{margin:28px 0 44px}
+footer{margin:28px 0 24px}
+#purge,#purge-confirm{background:#ae262d;border-color:#ae262d;color:white;font-weight:650}
+#purge{width:100%;padding:16px;font-size:16px}
+#purge:hover,#purge-confirm:hover{background:#891921}
+#purge-result{margin:12px 0 32px;overflow-wrap:anywhere}
+#purge-dialog{width:min(92%,560px);border:0;border-radius:12px;padding:24px;color:var(--ink);background:var(--cream);overflow-wrap:anywhere}
+#purge-dialog::backdrop{background:#10232399}
+#purge-dialog h2{font-size:28px;letter-spacing:-.5px;margin-bottom:12px}
+#purge-list{max-height:40vh;overflow:auto;padding:12px 12px 12px 30px;background:white;font-size:14px}
+#purge-list li+li{margin-top:8px}
+#purge-dialog form{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 [hidden]{display:none!important}
 @media(max-width:960px){
 .disc{right:-75px;width:300px;top:-48px}.disc:before{display:none}
@@ -202,6 +212,7 @@ $warnings
 <p>Open a row to play the review copy and compare any library matches. A close duration is a clue. Listen before deciding whether two takes are the same.</p>
 <div class="edit-bar" hidden data-folder="$folder">
 <button id="enable">Enable editing</button><span role="status"></span>
+<button id="auto-advance" hidden aria-pressed="false" title="Play the next visible review copy after saving WOW, Accept or Reject">Auto-advance · Off</button>
 <button id="unreviewed" aria-pressed="false" title="Show only tracks without WOW, Accept or Reject">Unreviewed only <b>0</b></button>
 </div>
 <div class="controls" hidden>
@@ -221,6 +232,15 @@ $warnings
 <p id="empty" hidden>No tracks match these filters. Try a different title or reset the filters.</p>
 </section>
 <footer><span>Recording links open local audio files on the original computer.</span><button id="print" hidden>Print report</button></footer>
+<button id="purge" hidden></button>
+<p id="purge-result" role="status"></p>
+<dialog id="purge-dialog" aria-labelledby="purge-title">
+<h2 id="purge-title">Delete rejected files?</h2>
+<p>This permanently deletes the following MP3s from <strong>$folder</strong>, including tracks hidden by filters. This cannot be undone. Other copies stay in place.</p>
+<ul id="purge-list"></ul>
+<form method="dialog"><button id="purge-cancel" autofocus>Cancel</button>
+<button id="purge-confirm" type="button">Delete permanently</button></form>
+</dialog>
 </main>
 <template id="deck">
 <div class="deck">
@@ -301,7 +321,6 @@ audio.onvolumechange = () => {
 
 function stopPlayback(){
   if (current) {
-    current.deck.classList.remove('playing');
     current.deck.copies[current.index].record.classList.remove('active');
   }
   current = null;
@@ -322,7 +341,6 @@ function play(deck, index, mode, start){
     for (const row of document.querySelectorAll('.track[open]')) {
       if (!row.contains(deck)) row.open = false;
     }
-    deck.classList.add('playing');
     deck.append(transport);
     transport.hidden = false;
   }
@@ -399,6 +417,25 @@ for (const row of rows) {
   deck.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed','false'));
   row.querySelector('.comparison').before(deck);
   row.ontoggle = () => { if (!row.open && current?.deck === deck) stopPlayback(); };
+}
+
+function previewNext(row){
+  // Filtering may have hidden the saved row. Its position in rows is stable.
+  for (let i = rows.indexOf(row) + 1; i < rows.length; i++) {
+    const next = rows[i];
+    if (next.hidden) continue;
+    const deck = next.querySelector('.deck');
+    const review = next.querySelector('.comparison > .record');
+    if (!deck || deck.copies[0].record !== review) continue;
+    row.open = false;
+    next.open = true;
+    play(deck,0,'single',0);
+    next.querySelector('summary').focus({preventScroll:true});
+    next.scrollIntoView({block:'start'});
+    return true;
+  }
+  stopPlayback();
+  return false;
 }
 
 function matchesDecision(row,decision){

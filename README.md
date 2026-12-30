@@ -172,7 +172,7 @@ Open the HTML file directly in your browser. It contains the results and control
 - **Compare 10s** plays the same ten-second passage from the review track and each available library copy. Use the audio timeline to pick a starting point first. A shorter copy starts at zero if the selected position is past its end.
 - **Play in order** plays the full review track followed by every available library copy. Stop playback with **Stop**, by closing the row or by filtering it out.
 
-The active recording has a shaded background. The review copy stays visible while you switch between matches. **Stop** restores the full list. Each recording shows its own BPM tag, with a dash for missing values.
+Opening a track shows all library matches to the right of the review copy, or below it on narrow screens. All cards stay visible during playback. Shading marks the active recording. Each recording shows its own BPM tag, with a dash for missing values.
 
 Audio plays from local files on this computer. The report includes private paths and no embedded music. If your browser blocks local playback, open a recording via its title link or open the report directly in Chrome.
 
@@ -180,7 +180,9 @@ Audio plays from local files on this computer. The report includes private paths
 
 In desktop Chrome, click **Enable editing** and select the named `-to-review` folder. Expand a track to read its current tags. The controls on the review copy always edit that copy, even when you play a library match.
 
-Choose one action for each review copy. Click the selected action again to return to **Unreviewed**.
+Use the **WOW / Accept / Reject** button group on each review copy. Click the selected action again to return to **Unreviewed**.
+
+After enabling editing, turn on **Auto-advance** to start the next visible review copy from the beginning as soon as **WOW**, **Accept** or **Reject** saves. It follows your filters and stops at the end of the list. Combine it with **Unreviewed only** to skip previous decisions. Undo, BPM edits and failed saves leave you on the same track. Auto-advance starts off each time you open the report.
 
 **Unreviewed only** shows tracks with no WOW, Accept or Reject decision. Its count follows the search, album and match filters. Once you save a decision the track leaves this view. Editing BPM alone keeps it in the list. Click the button again to see all decisions.
 
@@ -189,6 +191,8 @@ Choose one action for each review copy. Click the selected action again to retur
 | **★ WOW** | Accept the track and set Composer to `wow_YY` for the current year. |
 | **Accept** | Include the track in your picks. |
 | **Reject** | Leave the track out of your picks. The file stays in place. |
+
+The red banner at the bottom lists the number of rejected review files across all filters. Click it to review the paths, then confirm permanent deletion or cancel. Only confirmed review MP3s are removed. The editor rechecks saved decisions, audio hashes and pack tags, and removes deleted paths from the decisions file. A failure stops the batch and shows how many files were deleted. Re-enable editing after reopening an old report to hide missing tracks. Regenerate the report to refresh snapshot totals.
 
 Leaving WOW restores the exact `pack_MM.YY` from Genre. The **Accepted** filter includes WOW tracks. Use **WOW** to see just those favourites. The first decision creates `swing-decisions.json` in the review folder. The file records each choice by relative path and audio hash. It stays out of the archive. After reopening the HTML, enable editing to load your latest choices. Regenerating the report also updates the JSON snapshot, where both WOW and Accept have `decision` set to `accepted`.
 

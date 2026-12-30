@@ -3,7 +3,7 @@ const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
-async function test(browser, report, fixture) {
+async function test(browser, report, fixture, sequence) {
   const page = await browser.newPage({offline: true});
   page.setDefaultTimeout(5000);
   const errors = [];
@@ -36,6 +36,22 @@ async function test(browser, report, fixture) {
     await input.waitFor();
   };
   await open();
+  const choices = page.getByRole('group', {name:'Review decision'}).getByRole('button');
+  assert.deepEqual(await choices.allTextContents(), ['☆ WOW','Accept','Reject']);
+  const boxes = await choices.evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect()));
+  for (let i = 1; i < boxes.length; i++) {
+    assert.equal(boxes[i].left, boxes[i-1].right);
+    assert.equal(boxes[i].top, boxes[0].top);
+  }
+  const review = page.locator('.comparison > .record');
+  const matches = page.locator('.library .record:visible');
+  for (const source of ['Review','Library 1','Library 2']) {
+    await page.locator('.sources').getByRole('button', {name:source}).click();
+    assert.equal(await matches.count(), 2);
+    assert.ok((await matches.first().boundingBox()).x > (await review.boundingBox()).x);
+    assert.ok((await page.locator('.record.active .kicker').textContent()).startsWith(source));
+  }
+  await page.locator('#stop').click();
   const accept = page.getByRole('button', {name:'Accept', exact:true});
   const reject = page.getByRole('button', {name:'Reject', exact:true});
   const decided = state => page.locator('.track[data-decision="' + state + '"]').waitFor();
@@ -143,6 +159,67 @@ async function test(browser, report, fixture) {
   assert.equal(await page.locator('.comparison > .record b').textContent(), 'BPM —');
   const bytes = await page.evaluate(async () =>
     Array.from(new Uint8Array(await (await window.fixture.getFile()).arrayBuffer())));
+  // Use the same private folder with fresh tracks for filtered auto-advance.
+  await page.evaluate(async () => {
+    const dir = await window.showDirectoryPicker();
+    const source = await window.fixture.getFile();
+    for (const name of ['next.mp3','skip.mp3','third.mp3','z-last.mp3']) {
+      const handle = await dir.getFileHandle(name, {create:true});
+      const writer = await handle.createWritable();
+      await writer.write(source);
+      await writer.close();
+    }
+  });
+  await page.route(url, route => route.fulfill({contentType:'text/html', path:sequence}));
+  await page.goto(url);
+  await page.locator('#enable').click();
+  const auto = page.locator('#auto-advance');
+  await auto.waitFor();
+  assert.equal(await auto.getAttribute('aria-pressed'), 'false');
+  const track = name => page.locator('.track[data-path="' + name + '.mp3"]');
+  await track('skip').locator('summary').click();
+  await track('skip').locator('[data-choice=accepted]').click();
+  await track('skip').locator('.choices [role=status]').filter({hasText:'Saved'}).waitFor();
+  await track('skip').locator('summary').click();
+  await unreviewed.click();
+  await auto.click();
+  await track('fixture').locator('summary').click();
+  for (const [name,choice,next] of [
+    ['fixture','accepted','next'], ['next','rejected','third'], ['third','wow','z-last']
+  ]) {
+    await track(name).locator('[data-choice=' + choice + ']').click();
+    await track(next).locator('.comparison > .record.active').waitFor();
+    assert.equal(await track(name).getAttribute('data-decision'), choice);
+    assert.equal(await track(name).isVisible(), false);
+  }
+  await track('z-last').locator('[data-choice=accepted]').click();
+  await page.locator('.edit-bar [role=status]').filter({hasText:'End of filtered list'}).waitFor();
+  assert.equal(await visible(), 0);
+  assert.equal(await page.locator('.record.active').count(), 0);
+  const purge = page.locator('#purge');
+  assert.match(await purge.textContent(), /2 rejected/);
+  await purge.click();
+  assert.deepEqual(await page.locator('#purge-list li').allTextContents(), ['next.mp3','skip.mp3']);
+  await page.locator('#purge-cancel').click();
+  assert.equal(await page.locator('.track').count(), 5);
+  await purge.click();
+  await page.locator('#purge-confirm').click();
+  await page.locator('#purge-result').filter({hasText:'Deleted 2 of 2'}).waitFor();
+  assert.equal(await purge.isVisible(), false);
+  assert.equal(await page.locator('.track').count(), 3);
+  const remaining = await page.evaluate(async () => {
+    const dir = await window.showDirectoryPicker();
+    const names = [];
+    for await (const name of dir.keys()) if (name.endsWith('.mp3')) names.push(name);
+    const file = await dir.getFileHandle('swing-decisions.json');
+    return [names.sort(),Object.keys(JSON.parse(await (await file.getFile()).text()).tracks).sort()];
+  });
+  for (const names of remaining) assert.deepEqual(names,['fixture.mp3','third.mp3','z-last.mp3']);
+  await page.reload();
+  await page.locator('#enable').click();
+  await auto.waitFor();
+  assert.equal(await page.locator('.track').count(), 3);
+  assert.equal(await purge.isVisible(), false);
   assert.deepEqual(errors, []);
   process.stdout.write(Buffer.from(bytes));
 }

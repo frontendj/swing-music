@@ -226,10 +226,18 @@ class ReviewCLI(LibrarySandbox, unittest.TestCase):
         tags.add(APIC(mime="image/jpeg", type=3, desc="art", data=bytes(range(256)) * 16))
         tags.save(song)
         before = song.read_bytes()
-        self.run_review([])
+        self.run_review([{"path": f"copy{i}.mp3", "artist": "Ella Fitzgerald", "title": "Song",
+                          "duration_seconds": 1.0 + i} for i in range(2)])
         report = next((self.repo / "reports").glob("*.html"))
         script = Path(__file__).with_name("scripts") / "test_review_editor.cjs"
-        saved = subprocess.check_output(["node", script, report, song])
+        sequence = self.home / "sequence.html"
+        for name in ("next.mp3", "skip.mp3", "third.mp3", "z-last.mp3"):
+            (self.review / name).write_bytes(before)
+        single = report.read_bytes()
+        self.run_review([])
+        sequence.write_bytes(report.read_bytes())
+        report.write_bytes(single)
+        saved = subprocess.check_output(["node", script, report, song, sequence])
         original = ID3(BytesIO(before))
         result = ID3(BytesIO(saved))
         self.assertEqual(saved[result.size:], before[original.size:])
