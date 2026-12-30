@@ -230,13 +230,17 @@ The preview shows existing releases, file paths, album artwork and other support
 
 **Stage 1 · Listening review.** WOW and BPM save immediately. Accept and Reject record your choices. Nothing moves automatically. Finish all decisions across the whole batch. Filters only change what you see. Use the separate red banner if you wish to delete rejected review copies.
 
-**Stage 2 · Move preview.** Click **Preview moves**. This view shows each accepted or WOW track and its proposed filename at the top level of the same `-to-review` folder. The preview omits rejected tracks. Send the prompt shown there to your agent, for example
+**Stage 2 · Move preview.** In Chrome, click **Preview moves**. If editing is off, click **Select review folder** and choose the same `-to-review` folder. The page checks the whole batch, including tracks hidden by filters. Review the filenames, click **Move tracks** and confirm in the dialog. You can do this offline, directly in the report.
+
+The move takes `Artist/Album/01 - Artist - Title.mp3` to `Artist - Title.mp3`. Conflicting names receive `[2]`, `[3]` and so on. The browser writes each accepted or WOW track to its new path, verifies the audio and all ID3 bytes, updates the saved paths and then removes the old copies. Keep the page open, allow enough space for a second copy of your picks and avoid other edits during the move. If interrupted, check for partial copies before retrying. Reopen the report and enable editing to load the updated paths, or regenerate the report to refresh the snapshot.
+
+**Cleanup.** The confirmation lists any extra non-MP3 files in the review folder, including artwork and CUE sheets. Check the list before approving permanent deletion. The two workflow files `swing-decisions.json` and `.swing-work.json` stay available for your decisions and batch history. Rejected MP3s, album directories, originals, archive and library stay in place.
+
+You can also ask your agent to preview and confirm the same operation. The command updates the reports after moving the files.
 
 ```text
 $swing-music Flatten ~/Downloads/music-to-review
 ```
-
-The helper rechecks the folder and decisions and presents a move confirmation. The approved move takes `Artist/Album/01 - Artist - Title.mp3` to `Artist - Title.mp3`. Conflicting names receive `[2]`, `[3]` and so on. Only filenames change. Track numbers in tags, audio, artwork and other metadata remain intact. The move updates saved decision paths and refreshes the listening report. It leaves the album directories, rejected files, originals, archive and main library alone.
 
 ### 6. Copy picks to the main library
 
@@ -250,7 +254,7 @@ The helper uses the main Artist tag and an existing library folder. If the names
 
 The preview checks current filenames and names reserved by this batch. A conflicting `Song [3].mp3` becomes `Song [6].mp3` when the first five names are occupied. Matching names or Artist and Title flag possible duplicates. The helper skips verified byte-identical candidates and preserves distinct versions. Approval copies the picks, verifies each copy and keeps every existing library file. Run `./swing update` separately when you want to refresh the catalogue.
 
-For direct CLI use, each command below generates a standalone HTML preview and JSON plan under `reports/`. Repeat the chosen command with `--approve TOKEN` only after reviewing its current plan. A changed plan requires fresh approval. The move step uses hard links within the review folder to reserve names without overwriting files. It requires a filesystem that supports hard links.
+For direct CLI use, each command below generates a standalone HTML preview and JSON plan under `reports/`. Repeat the chosen command with `--approve TOKEN` only after reviewing its current plan. A changed plan requires fresh approval. The CLI move step uses hard links within the review folder to reserve names without overwriting files. It requires a filesystem that supports hard links.
 
 ```sh
 ./swing flatten "/path/to/music-to-review"

@@ -196,3 +196,36 @@ class MigrateCLI(LibrarySandbox, unittest.TestCase):
         plan = self.preview()
         self.assertEqual(plan["summary"]["new"], 1)
         self.assertEqual(plan["summary"]["identical"], 2)
+
+    def test_flatten_previews_cleanup_and_requires_current_approval(self):
+        song = self.track("Album/01 - Ella Fitzgerald - Song.mp3")
+        cover = song.parent / "Cover & Art.jpg"
+        cover.write_bytes(b"image")
+        cue = self.root / "album.cue"
+        cue.write_text("track")
+        plan = self.flatten()
+        self.assertEqual({f["path"] for f in plan["cleanup"]}, {"Album/Cover & Art.jpg", "album.cue"})
+        self.assertIn("Cover &amp; Art.jpg", Path(plan["html_report"]).read_text())
+        self.assertIn("delete 2", plan["confirmation"]["questions"][0]["title"].lower())
+        self.assertTrue(cover.exists() and cue.exists())
+        cover.write_bytes(b"replacement")
+        self.cli("flatten", self.root, "--approve", plan["token"], ok=False)
+        self.assertTrue(song.exists() and cover.exists() and cue.exists())
+        receipt = self.collect()
+        self.assertEqual(receipt["deleted"], 2)
+        self.assertFalse(cover.exists() or cue.exists())
+        self.assertEqual(self.preview()["summary"]["new"], 1)
+
+    def test_cleanup_never_follows_a_link_or_deletes_a_rejected_mp3(self):
+        self.track("Album/01 - Ella Fitzgerald - Song.mp3")
+        reject = self.track("Album/02 - Ella Fitzgerald - No.MP3", "rejected", title="No")
+        outside = self.inbox / "art.png"
+        outside.write_bytes(b"image")
+        link = self.root / "art.png"
+        link.symlink_to(outside)
+        self.cli("flatten", self.root, ok=False)
+        link.unlink()
+        (self.root / "art.png").write_bytes(b"copy")
+        self.collect()
+        self.assertTrue(outside.exists() and reject.exists())
+        self.assertFalse((self.root / "art.png").exists())

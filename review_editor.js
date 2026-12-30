@@ -314,24 +314,217 @@
     purge.textContent = 'Permanently delete ' + n + ' rejected review ' + (n === 1 ? 'file' : 'files') + '…';
   }
 
-  // Show the whole batch, irrespective of the listening filters. The CLI checks the
-  // directory and decisions again before any move and supplies the approval card.
+  // Validate the complete batch before creating any files, even with a filter active.
+  const moveStatus = get('move-status');
+  const applyMoves = get('apply-moves');
+  const moveDialog = get('move-dialog');
+  const confirmMoves = get('confirm-moves');
+  const normalize = name => normal(name.trim().replace(/\s+/g,' '));
+  let plannedMoves = [], extras = [];
+
+  async function checkFolder(folder) {
+    check(folder.name.endsWith('-to-review'), 'Select a review folder ending in -to-review.');
+    const files = [];
+    const expected = new Set(eligible.map(row => row.dataset.path.normalize()));
+    async function scan(dir, prefix) {
+      for await (const [name, entry] of dir.entries()) {
+        if (entry.kind === 'directory') {
+          await scan(entry,prefix + name + '/');
+        } else if (/\.mp3$/i.test(name)) {
+          const path = prefix + name;
+          check(expected.delete(path.normalize()), 'Unexpected MP3: ' + path + '. Refresh the report.');
+        } else if (!prefix && name === '.swing-work.json') {
+          const work = JSON.parse(await (await entry.getFile()).text());
+          check(!Object.keys(work.pending || {}).length,'Finish preparing pending tracks first.');
+        } else if (prefix || name !== decisionsFile) {
+          const file = await entry.getFile();
+          files.push({path:prefix + name,dir,name,file});
+        }
+      }
+    }
+    await scan(folder,'');
+    check(!expected.size, 'Files are missing. Refresh the report.');
+    return files.sort((a,b) => a.path.localeCompare(b.path));
+  }
+  function sameExtra(a,b) {
+    return a.size === b.size && a.lastModified === b.lastModified;
+  }
+  async function removeExtras(files) {
+    for (const item of files) {
+      const current = await (await item.dir.getFileHandle(item.name)).getFile();
+      check(sameExtra(current,item.file),'Cleanup stopped. File changed: ' + item.path);
+      await item.dir.removeEntry(item.name);
+      item.removed = true;
+    }
+  }
+  async function checkChoice(folder,data,row) {
+    const {handle,dir,name} = await locate(folder,row);
+    const snapshot = await read(handle,row.dataset,true);
+    const saved = decisionFor(data,row);
+    const isWow = /^wow_\d{2}$/.test(snapshot.tags.TCOM);
+    const choice = row.dataset.decision;
+    check((saved === choice || (choice === 'wow' && !(row.dataset.path in data.tracks))) &&
+      isWow === (choice === 'wow'), 'Decision or tag changed for ' + name + '. Reopen the report.');
+    return {handle,dir,name,snapshot};
+  }
+  async function requireFree(folder,name) {
+    check(/^[^/\\]+\.mp3$/i.test(name), 'Invalid destination filename.');
+    try {
+      await folder.getFileHandle(name);
+      throw new Error('Already exists: ' + name);
+    } catch (error) {
+      if (error.name !== 'NotFoundError') throw error;
+    }
+  }
+  async function copyPick(folder,data,move) {
+    const {row,name} = move;
+    const {handle,snapshot} = await checkChoice(folder,data,row);
+    await requireFree(folder,name);
+    const target = await folder.getFileHandle(name,{create:true});
+    const stream = await target.createWritable({mode:'exclusive'});
+    try {
+      check(!(await target.getFile()).size, 'Destination occupied: ' + name);
+      await stream.write(await handle.getFile());
+      await stream.close();
+    } catch (error) {
+      await stream.abort().catch(()=>{});
+      throw error;
+    }
+    // read() checks the complete audio hash and size. Compare every ID3 byte too.
+    const copy = await read(target,row.dataset,true);
+    check(equal(copy.bytes,snapshot.bytes),'Copied tags differ for ' + name);
+    return copy.bytes;
+  }
+  function remapRow(row,name) {
+    const path = row.dataset.path;
+    const record = row.querySelector('.comparison > .record');
+    const link = record.querySelector('a');
+    const base = new URL('../'.repeat(path.split('/').length-1) || './',link.href);
+    link.href = new URL(encodeURIComponent(name),base).href;
+    record.querySelector('code').textContent = name;
+    const copy = row.querySelector('.deck')?.copies[0];
+    if (copy) {
+      copy.url = link.href;
+      copy.button.title = name;
+    }
+    text[rows.indexOf(row)] = normal(row.querySelector('summary').textContent + ' ' + name);
+    row.dataset.path = name;
+    row.dataset.flat = name;
+  }
+  async function moveBatch(folder,plan) {
+    const current = await checkFolder(folder);
+    check(current.length === extras.length && current.every((item,i) =>
+      item.path === extras[i].path && sameExtra(item.file,extras[i].file)),
+      'Non-MP3 files changed. Preview again.');
+    const file = await folder.getFileHandle(decisionsFile,{create:true});
+    const writer = await file.createWritable({mode:'exclusive'});
+    let data;
+    try {
+      data = await readChoices(file);
+      for (const row of eligible) await checkChoice(folder,data,row);
+      for (const {name} of plan) await requireFree(folder,name);
+      for (const [i,move] of plan.entries()) {
+        moveStatus.textContent = 'Copying and verifying ' + (i+1) + ' of ' + plan.length + '…';
+        move.tags = await copyPick(folder,data,move);
+        move.label.textContent = 'Verified';
+        const {path,audioHash,decision} = move.row.dataset;
+        data.tracks[move.name] = {audio_hash:audioHash, decision:'accepted', wow:decision === 'wow', moved_from:path};
+        delete data.tracks[path];
+      }
+      await writer.write(JSON.stringify(data,null,2) + '\n');
+      await writer.close();
+    } catch (error) {
+      await writer.abort().catch(()=>{});
+      throw error;
+    }
+    // Keep all sources until all copies and the updated decisions are durable.
+    for (const [i,move] of plan.entries()) {
+      moveStatus.textContent = 'Finishing move ' + (i+1) + ' of ' + plan.length + '…';
+      const {row,name,tags} = move;
+      const saved = await readChoices(file);
+      check(saved.tracks[name]?.moved_from === row.dataset.path &&
+        saved.tracks[name].audio_hash === row.dataset.audioHash &&
+        saved.tracks[name].decision === 'accepted', 'Decisions changed. Check both paths.');
+      const source = await locate(folder,row);
+      const copy = await folder.getFileHandle(name);
+      check(equal((await read(copy,row.dataset,true)).bytes,tags) &&
+        equal((await read(source.handle,row.dataset,true)).bytes,tags), 'Files changed. Check both paths.');
+      await source.dir.removeEntry(source.name);
+      move.label.textContent = 'Moved';
+      move.done = true;
+    }
+    await removeExtras(extras);
+  }
+  applyMoves.onclick = async () => {
+    if (pending || !(plannedMoves.length || extras.length)) return;
+    if (!workingFolder) {
+      await enable.onclick();
+      if (workingFolder && !previewMoves.disabled) await previewMoves.onclick();
+      else moveStatus.textContent = workingFolder ? 'Return to review to check the latest decisions.' : info.textContent;
+      return;
+    }
+    get('move-cleanup').hidden = !extras.length;
+    get('cleanup-label').textContent = 'Permanently delete ' + extras.length + ' non-MP3 files after verification';
+    get('cleanup-list').replaceChildren(...extras.map(item => {
+      const li = document.createElement('li');
+      li.textContent = item.path;
+      return li;
+    }));
+    const action = plannedMoves.length ? 'Move ' + plannedMoves.length + ' tracks' : '';
+    get('move-title').textContent = action ? action + '?' : 'Clean up this folder?';
+    confirmMoves.classList.toggle('with-cleanup', !!extras.length);
+    confirmMoves.textContent = action + (extras.length ?
+      (action ? ' and delete ' : 'Delete ') + extras.length + ' extras' : '');
+    moveDialog.showModal();
+  };
+  confirmMoves.onclick = async () => {
+    if (pending || !workingFolder || !(plannedMoves.length || extras.length) || remainingReviews()) return;
+    moveDialog.close();
+    const plan = plannedMoves;
+    pending++;
+    get('back-review').disabled = applyMoves.disabled = true;
+    moveStatus.textContent = 'Checking files and saved decisions…';
+    try {
+      await moveBatch(workingFolder,plan);
+      get('stage-title').textContent = 'Moves complete';
+      get('move-summary').textContent = plan.length + ' moved · ' + workingFolder.name;
+      moveStatus.textContent = 'All copies verified. ' + (extras.length ? extras.length + ' non-MP3 files deleted. ' : '') + 'The main library is unchanged.';
+      applyMoves.hidden = true;
+      get('back-review').hidden = true;
+    } catch (error) {
+      const done = plan.filter(m => m.done).length;
+      moveStatus.className = 'error';
+      if (extras.length) get('move-summary').textContent = done + ' moved · ' +
+        extras.filter(item => item.removed).length + ' non-MP3 files deleted';
+      moveStatus.textContent = 'Stopped after ' + done + ' of ' + plan.length + ' moves. ' +
+        error.message + ' Check the folder for partial copies and refresh the report before retrying.';
+      get('back-review').disabled = plan.some(m => m.tags);
+      plannedMoves = [];
+      extras = [];
+    } finally {
+      pending--;
+    }
+  };
+
   previewMoves.onclick = async () => {
     if (previewMoves.disabled) return;
     if (pending) {
       get('progress').textContent = 'Wait for pending edits to finish.';
       return;
     }
-    const normalize = name => normal(name.trim().replace(/\s+/g,' '));
+    plannedMoves = [];
+    extras = [];
     const used = new Set();
     for (const row of eligible) {
       if (!row.dataset.path.includes('/')) used.add(normalize(row.dataset.path));
     }
     if (workingFolder) {
       try {
+        extras = await checkFolder(workingFolder);
         for await (const name of workingFolder.keys()) used.add(normalize(name));
       } catch (error) {
-        get('progress').textContent = error.message;
+        get('progress').textContent = moveStatus.textContent = error.message;
+        applyMoves.disabled = true;
         return;
       }
     }
@@ -341,7 +534,8 @@
     const list = get('move-list');
     list.replaceChildren();
     let moves = 0, collisions = 0;
-    for (const {dataset:{path,flat}} of picks){
+    for (const row of picks){
+      const {path,flat} = row.dataset;
       const ready = normalize(path) === normalize(flat);
       let name = ready ? path : flat;
       const stem = flat.slice(0,-4);
@@ -362,11 +556,23 @@
         line.append(cell);
       }
       list.append(line);
+      if (!ready) plannedMoves.push({row,name,label:line.lastElementChild});
     }
     stopPlayback();
     get('move-summary').textContent = moves + ' to move · ' + (picks.length - moves) +
       ' already in place · ' + collisions + ' name collisions · ' + (rows.length - picks.length) + ' rejected';
-    get('move-request').hidden = !moves;
+    const supported = !!(window.showDirectoryPicker && crypto.subtle);
+    applyMoves.disabled = false;
+    moveStatus.className = '';
+    applyMoves.hidden = (!moves && !extras.length) || !supported;
+    applyMoves.textContent = workingFolder ?
+      (moves ? 'Move ' + moves + ' tracks…' : 'Review cleanup…') : 'Select review folder…';
+    moveStatus.textContent = extras.length ? 'Preview only. Review ' + extras.length +
+      ' non-MP3 files for permanent deletion in the confirmation window.' :
+      !moves ? 'All accepted tracks are already in place.' :
+      !supported ? 'Open this report in Chrome to move files.' :
+      workingFolder ? 'Preview only. Check the filenames before confirming. Rejected MP3s stay in place.' :
+      'Select ' + bar.dataset.folder + ' to check the saved decisions and filenames before confirming.';
     get('review-page').hidden = true;
     get('move-page').hidden = false;
     get('stage-title').textContent = 'Move preview';
@@ -486,14 +692,21 @@
       if (error.name !== 'NotFoundError') throw error;
       data = {tracks:{}};
     }
+    const moved = new Map(Object.entries(data.tracks).filter(([name,entry]) =>
+      /^[^/\\]+\.mp3$/i.test(name) && entry?.moved_from).map(([name,entry]) => [entry.moved_from,name]));
     // A saved HTML snapshot may still list files removed in an earlier session.
     for (const row of [...eligible]){
       try {
         await locate(folder,row);
       } catch (error) {
         if (error.name !== 'NotFoundError') throw error;
-        dropRow(row);
-        continue;
+        const name = moved.get(row.dataset.path);
+        if (!name || data.tracks[name].audio_hash !== row.dataset.audioHash) {
+          dropRow(row);
+          continue;
+        }
+        await read(await folder.getFileHandle(name),row.dataset,true);
+        remapRow(row,name);
       }
       row.savedChoice = decisionFor(data,row);
       displayDecision(row,row.savedChoice ?? row.dataset.decision);
@@ -507,6 +720,7 @@
       const data = await readChoices(file);
       check(decisionFor(data,row) === row.savedChoice, 'Decision changed elsewhere. Reopen this report.');
       data.tracks[row.dataset.path] = {
+        moved_from:data.tracks[row.dataset.path]?.moved_from,
         audio_hash:row.dataset.audioHash,
         decision:choice === 'wow' ? 'accepted' : choice,
         wow:choice === 'wow'

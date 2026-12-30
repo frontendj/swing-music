@@ -232,6 +232,85 @@ async function test(browser, report, fixture, sequence) {
   await auto.waitFor();
   assert.equal(await page.locator('.track').count(), 3);
   assert.equal(await purge.isVisible(), false);
+  // The entire move stays inside this temporary browser's private filesystem.
+  await moves.click();
+  await page.locator('#apply-moves').click();
+  await page.locator('#cancel-moves').click();
+  assert.equal(await page.locator('#move-dialog').isVisible(), false);
+  await page.evaluate(async () => {
+    const dir = await window.showDirectoryPicker();
+    await dir.getFileHandle('Ella Fitzgerald - Song.mp3',{create:true});
+  });
+  await page.locator('#apply-moves').click();
+  await page.locator('#confirm-moves').click();
+  await page.locator('#move-status').filter({hasText:'Unexpected MP3'}).waitFor();
+  await page.evaluate(async () => {
+    const dir = await window.showDirectoryPicker();
+    await dir.removeEntry('Ella Fitzgerald - Song.mp3');
+    const folder = await dir.getDirectoryHandle('Album',{create:true});
+    await folder.getFileHandle('cover.jpg',{create:true});
+    const work = await (await dir.getFileHandle('.swing-work.json',{create:true})).createWritable();
+    await work.write('{"pending":{}}');
+    await work.close();
+    const file = await dir.getFileHandle('third.mp3');
+    const out = await (await folder.getFileHandle('third.mp3',{create:true})).createWritable();
+    await out.write(await file.getFile());
+    await out.close();
+    await dir.removeEntry('third.mp3');
+    const saved = await dir.getFileHandle('swing-decisions.json');
+    const data = JSON.parse(await (await saved.getFile()).text());
+    data.tracks['Album/third.mp3'] = data.tracks['third.mp3'];
+    delete data.tracks['third.mp3'];
+    const writer = await saved.createWritable();
+    await writer.write(JSON.stringify(data));
+    await writer.close();
+    window.showDirectoryPicker = async () => dir;
+  });
+  // Generate a fresh report snapshot for the nested source.
+  await page.route(url, route => route.fulfill({contentType:'text/html',
+    body:fs.readFileSync(sequence,'utf8').replaceAll('third.mp3','Album/third.mp3')}));
+  await page.reload();
+  await page.locator('#enable').click();
+  await auto.waitFor();
+  await moves.click();
+  const names = await page.locator('.move-row b').allTextContents();
+  const sources = await page.locator('.move-row span').allTextContents();
+  const originals = await page.evaluate(async paths => {
+    const dir = await window.showDirectoryPicker();
+    window.showDirectoryPicker = async () => dir;
+    return Promise.all(paths.map(async path => {
+      const parent = path.includes('/') ? await dir.getDirectoryHandle('Album') : dir;
+      const file = await parent.getFileHandle(path.split('/').at(-1));
+      return Array.from(new Uint8Array(await (await file.getFile()).arrayBuffer()));
+    }));
+  },sources);
+  await page.locator('#apply-moves').click();
+  assert.deepEqual(await page.locator('#cleanup-list li').allTextContents(),['Album/cover.jpg']);
+  await page.locator('#confirm-moves').click();
+  await page.locator('#move-status').filter({hasText:/All copies verified|Stopped/}).waitFor();
+  assert.match(await page.locator('#move-status').textContent(), /All copies verified/);
+  const output = await page.evaluate(async names => {
+    const dir = await window.showDirectoryPicker();
+    const file = await dir.getFileHandle('swing-decisions.json');
+    await dir.getFileHandle('.swing-work.json');
+    const saved = JSON.parse(await (await file.getFile()).text());
+    const paths = [];
+    for await (const name of dir.keys()) if (name.endsWith('.mp3')) paths.push(name);
+    for await (const name of (await dir.getDirectoryHandle('Album')).keys()) paths.push(name);
+    const contents = await Promise.all(names.map(async name =>
+      Array.from(new Uint8Array(await (await (await dir.getFileHandle(name)).getFile()).arrayBuffer()))));
+    return {paths:paths.sort(),contents,from:names.map(name => saved.tracks[name].moved_from)};
+  },names);
+  assert.deepEqual(output.contents, originals);
+  assert.deepEqual(output.paths,[...names].sort());
+  assert.deepEqual(output.from,sources);
+  await page.reload();
+  await page.evaluate(() => {
+    window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Batch-to-review');
+  });
+  await page.locator('#enable').click();
+  await auto.waitFor();
+  assert.deepEqual((await page.locator('.track').evaluateAll(rows=>rows.map(r=>r.dataset.path))).sort(),[...names].sort());
   assert.deepEqual(errors, []);
   process.stdout.write(Buffer.from(bytes));
 }

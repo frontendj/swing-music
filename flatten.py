@@ -6,12 +6,36 @@ from collections import Counter
 from html import escape
 from pathlib import Path
 
-from archive_batch import digest
+from archive_batch import digest, entries
 from artist_review import key
 from duplicates import save_review
 from library import ROOT, atomic_writer, load_config, write_json
 from migration import Names, select
 from name_hints import flat_name
+from processed import WORK_FILE
+
+
+def cleanup_preview(root):
+    files = []
+    for rel in sorted(entries(root)):
+        path = root / rel
+        if path.is_symlink():
+            raise ValueError(f"Linked input: {rel}")
+        if path.is_dir() or rel.suffix.lower() == ".mp3" or str(rel) in {WORK_FILE, "swing-decisions.json"}:
+            continue
+        if not path.is_file() or path.resolve() != path:
+            raise ValueError(f"Unexpected file in review folder: {rel}")
+        files.append({"path": str(rel), "sha256": digest(path), "bytes": path.stat().st_size})
+    return files
+
+
+def cleanup(root, report):
+    for row in report["cleanup"]:
+        path = root / row["path"]
+        if path.resolve() != path or not path.is_file() or digest(path) != row["sha256"]:
+            raise ValueError(f"Cleanup stopped. File changed: {path}")
+        path.unlink()
+        report["deleted"] += 1
 
 
 def move_preview(root):
@@ -30,15 +54,24 @@ def move_preview(root):
         if key(target) != key(name):
             counts["renamed"] += 1
     decisions = root / "swing-decisions.json"
-    report = {"source": str(root), "files": files, "skipped": skipped, "summary": dict(counts),
+    extras = cleanup_preview(root)
+    report = {"cleanup": extras, "deleted": 0, "source": str(root), "files": files, "skipped": skipped, "summary": dict(counts),
               "decisions_hash": digest(decisions) if decisions.exists() else None, "moved": 0}
     if counts["undecided"] or counts["stale_decision"]:
         report["blocked"] = "Finish reviewing every track. Unreviewed or changed recordings remain."
-    elif counts["move"]:
+    elif counts["move"] or (tracks and extras):
         report["token"] = hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()[:24]
-        question = (f'Move {counts["move"]} accepted MP3s into the root of {root}? '
-                    f'{counts["renamed"]} need a suffix. Leave {counts["rejected"]} rejects, '
-                    'artwork, originals, archive and main library untouched.')
+        actions = []
+        if counts["move"]:
+            actions.append(f'move {counts["move"]} accepted MP3s to the top level')
+        if extras:
+            actions.append(f'permanently delete {len(extras)} listed non-MP3 files')
+        question = f'In {root}, {" and ".join(actions)}?'
+        if counts["renamed"]:
+            question += f' {counts["renamed"]} filenames need a suffix.'
+        if counts["rejected"]:
+            question += f' Keep {counts["rejected"]} rejected MP3s in place.'
+        question += ' Originals, archive and library stay untouched.'
         report["confirmation"] = {"questions": [{"title": question,
                                   "options": ["Approve", "Change", "Skip", "Stop"]}]}
     return report
@@ -78,15 +111,22 @@ def move_picks(root, report):
 
 def render_moves(report):
     moved = report["moved"]
-    title = "Moved to the review folder" if moved else "Move to the review folder"
-    message = report.get("blocked") or ("Move complete. The library is unchanged." if moved else
-              "Preview only. No files have moved. Rejected tracks stay in place.")
+    done = moved or report["deleted"]
+    title = "Review folder updated" if done else "Review folder preview"
+    message = report.get("blocked") or ("Complete. The library is unchanged." if done else
+              "Preview only. No files changed. Rejected tracks stay in place.")
     counts = report["summary"]
     items = []
     for row in report["files"]:
         label = "In place" if row["status"] == "ready" else "Moved" if moved else "Move"
         items.append(f'<article><span>{escape(row["path"])}</span><b>{escape(row["destination"])}</b>'
                      f'<strong>{label}</strong></article>')
+    if report["cleanup"]:
+        action = "Permanently deleted" if done else "Proposed permanent deletion"
+        items.append(f'<h2 style="color:#92262b">{action} · {len(report["cleanup"])}</h2><ul>')
+        for row in report["cleanup"]:
+            items.append(f'<li>{escape(row["path"])} ({row["bytes"]:,} bytes)</li>')
+        items.append("</ul>")
     return f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -127,6 +167,7 @@ def flatten(folder, approve=None):
         if approve != report.get("token"):
             raise ValueError("Move preview changed or blocked. Preview again before moving.")
         move_picks(root, report)
+        cleanup(root, report)
         del report["token"], report["confirmation"]
     write_json(output, {k: v for k, v in report.items() if k not in {"token", "confirmation"}})
     with atomic_writer(html) as stream:
