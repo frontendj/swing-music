@@ -8,6 +8,7 @@ from string import Template
 
 from library import load_config
 from processed import release_dir
+from name_hints import flat_name
 
 STATUS = {"close": "Close duration", "other": "Other match", "none": "No match", "unknown": "Not checked"}
 ALBUM = {"all_tracks_matched": "All tracks matched", "partial": "Partial album",
@@ -53,23 +54,24 @@ def recording(track, root, label, signals=""):
             f'<code>{escape(str(rel))}</code>{evidence}</div>')
 
 
-def edit_fields(track):
+def edit_fields(track, order):
     if not track.get("audio_hash"):
         return ""
     choice = "wow" if re.fullmatch(r"wow_\d{2}", track.get("composer") or "") else track["decision"]
     return (f' data-audio-hash="{track["audio_hash"]}" data-pack="{escape(track["genre"])}"'
             f' data-path="{escape(track["path"])}" data-size="{track["size_bytes"]}"'
+            f' data-flat="{escape(flat_name(track))}" data-order="{order}"'
             f' data-decision="{escape(choice)}"')
 
 
-def track_row(track, group, state, repeated, report, library):
+def track_row(track, group, state, repeated, report, library, order):
     matches = track["library_matches"]
     closest = next((m for m in matches if m["close_duration"]), matches[0] if matches else {})
     track_no = str(track.get("track") or "—").split("/")[0]
     title = escape(track.get("title") or Path(track["path"]).stem)
     if re.fullmatch(r"wow_\d{2}", track.get("composer") or ""):
         title += ' <span class="award" aria-label="WOW">★</span>'
-    fields = edit_fields(track)
+    fields = edit_fields(track, order)
     artist = escape(track.get("artist") or "Unknown artist")
     extra = " · Repeated in batch" if repeated else ""
     n = f" ×{len(matches)}" if len(matches) > 1 else ""
@@ -114,8 +116,9 @@ def render(report):
         counts[state] += 1
         rows.append((state, path, track))
     group_ids = {path: i for i, path in enumerate(groups)}
+    order = {path: i for i, path in enumerate(sorted(Path(t["path"]) for t in report["tracks"]))}
     by_priority = sorted(rows, key=lambda item: list(STATUS).index(item[0]))
-    tracks = "".join(track_row(t, group_ids[path], state, t["path"] in repeated, report, library)
+    tracks = "".join(track_row(t, group_ids[path], state, t["path"] in repeated, report, library, order[Path(t["path"])])
                      for state, path, t in by_priority)
 
     album_rows = []
@@ -162,7 +165,9 @@ def render(report):
         catalogue += ' · Catalogue dated ' + escape(str(report["generated_at"])[:10])
     editor = Path(__file__).with_name("review_editor.js").read_text(encoding="utf-8") if editable else ""
     return template.substitute(editor=editor,
-        folder=escape(Path(report["source"]).name),
+        folder=escape(Path(report["source"]).name), source=escape(report["source"]),
+        blocked=int(bool(report["pending_tracks"] or report["read_errors"] or report.get("decision_warning")
+                         or any(not t.get("artist") or not t.get("title") for t in report["tracks"]))),
         date=datetime.fromisoformat(report["reviewed_at"]).astimezone().strftime("%d %b %Y"),
         catalogue=catalogue, total=total, candidates=report["matched_tracks"] if checked else "—",
         close=counts["close"] if checked else "—", alerts=len(report["album_alerts"]) if checked else "—",

@@ -125,6 +125,21 @@ def preview(root, archive):
     return report
 
 
+def copy_verified(source, target, expected):
+    if target.resolve() != target or source.resolve() != source:
+        raise ValueError(f"Path changed: {target}")
+    # Exclusive creation protects a file that appeared after the check.
+    with source.open("rb") as src, target.open("xb") as dest:
+        try:
+            shutil.copyfileobj(src, dest)
+            dest.flush()
+            if digest(target) != expected:
+                raise ValueError(f"Verification failed for {target}")
+        except BaseException:
+            target.unlink()
+            raise
+
+
 def archive_batch(folder, approve=None):
     configured = load_config().get("archive")
     if not configured:
@@ -142,19 +157,10 @@ def archive_batch(folder, approve=None):
         if row["status"] != "new":
             continue
         source, target = root / row["path"], archive / row["path"]
-        if target.resolve() != target or source.resolve() != source:
+        if target.parent.resolve() != target.parent:
             raise ValueError(f"Path changed: {target}")
         target.parent.mkdir(parents=True, exist_ok=True)
-        # Exclusive creation protects a file that appeared after the check.
-        with source.open("rb") as src, target.open("xb") as dest:
-            try:
-                shutil.copyfileobj(src, dest)
-                dest.flush()
-                if digest(target) != row["sha256"]:
-                    raise ValueError(f"Verification failed for {target}")
-            except BaseException:
-                target.unlink()
-                raise
+        copy_verified(source, target, row["sha256"])
         report["copied"] += 1
     del report["token"], report["confirmation"]
     return report

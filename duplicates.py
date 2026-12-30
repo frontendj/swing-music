@@ -201,6 +201,18 @@ def review_audio_hash(root, track):
     return digest.hexdigest()
 
 
+def read_decisions(root):
+    path = root / "swing-decisions.json"
+    if path.is_symlink():
+        raise ValueError("Unexpected link for swing-decisions.json")
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("tracks"), dict):
+        raise ValueError("Unknown swing-decisions.json format")
+    return data["tracks"]
+
+
 def attach_decisions(root, report):
     """Import only decisions bound to this path and recording in the working folder."""
     if not root.name.endswith("-to-review"):
@@ -213,16 +225,9 @@ def attach_decisions(root, report):
     except (ValueError, OSError, RuntimeError):
         return
 
-    path = root / "swing-decisions.json"
     choices = {}
     try:
-        if path.is_symlink():
-            raise ValueError("Unexpected link")
-        if path.exists():
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("tracks"), dict):
-                raise ValueError("Unknown format")
-            choices = data["tracks"]
+        choices = read_decisions(root)
     except (OSError, ValueError) as exc:
         report["decision_warning"] = f"Could not read swing-decisions.json. {exc}"
 

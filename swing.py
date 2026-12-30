@@ -20,6 +20,8 @@ from archive_batch import archive_batch
 from duplicates import find_matches, save_review
 from catalog_mp3 import basic_tags, extract_track
 from library import configure, default_catalog, update
+from migration import migrate
+from flatten import flatten
 from name_hints import DISC, candidate, suggest_tags
 from processed import AUDIO, inventory, release_dir
 
@@ -244,6 +246,14 @@ def main():
     settings.add_argument("--archive", type=Path, help="Archive destination for complete releases")
     review = commands.add_parser("review", help="Refresh the advisory library match report")
     review.add_argument("folder", type=Path, help="Folder with tagged MP3s ready for listening")
+    flatten_cmd = commands.add_parser("flatten", help="Preview moving reviewed picks into the review folder root")
+    flatten_cmd.add_argument("folder", type=Path)
+    flatten_cmd.add_argument("--approve", help="Token for the exact approved move preview")
+    migration = commands.add_parser("migrate", help="Preview library destinations for reviewed DJ picks")
+    migration.add_argument("folder", type=Path, help="Reviewed folder")
+    migration.add_argument("--route", action="append", default=[], metavar="ARTIST=FOLDER",
+                           help="Choose an existing library folder for an artist or relative MP3 path")
+    migration.add_argument("--approve", help="Token for the exact approved migration preview")
     archive_cmd = commands.add_parser("archive", help="Preview duplicate checks and archive copies")
     archive_cmd.add_argument("folder", type=Path, help="Tagged review folder")
     archive_cmd.add_argument("--approve", help="Token for the exact user-approved archive preview")
@@ -264,6 +274,14 @@ def main():
         if args.command == "review":
             report = save_review(args.folder)
             report.pop("matches")
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return
+        if args.command == "flatten":
+            report = flatten(args.folder, args.approve)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return
+        if args.command == "migrate":
+            report = migrate(args.folder, args.route, args.approve)
             print(json.dumps(report, ensure_ascii=False, indent=2))
             return
         if args.command == "archive":

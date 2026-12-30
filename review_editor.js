@@ -294,11 +294,93 @@
   const rejected = () => eligible.filter(row =>
     row.savedChoice === 'rejected' && row.dataset.decision === 'rejected');
 
+  const stage = get('review-stage');
+  const previewMoves = get('preview-moves');
+  let workingFolder;
+  stage.hidden = false;
+  function remainingReviews(){
+    return rows.filter(row => !['accepted','wow','rejected'].includes(row.dataset.decision)).length;
+  }
   function refreshBanner(){
     const n = rejected().length;
-    purge.hidden = !n;
+    const left = remainingReviews();
+    const blocked = stage.dataset.blocked === '1';
+    const picks = rows.filter(row => matchesDecision(row,'accepted')).length;
+    get('progress').textContent = blocked ? 'Resolve pending files, missing tags or read errors before moving picks.' :
+      left ? left + ' of ' + rows.length + ' tracks still need a decision' :
+      'Review complete · ' + picks + ' accepted · ' + (rows.length - picks) + ' rejected';
+    previewMoves.disabled = blocked || left > 0 || !picks;
+    purge.hidden = blocked || left > 0 || !n;
     purge.textContent = 'Permanently delete ' + n + ' rejected review ' + (n === 1 ? 'file' : 'files') + '…';
   }
+
+  // Show the whole batch, irrespective of the listening filters. The CLI checks the
+  // directory and decisions again before any move and supplies the approval card.
+  previewMoves.onclick = async () => {
+    if (previewMoves.disabled) return;
+    if (pending) {
+      get('progress').textContent = 'Wait for pending edits to finish.';
+      return;
+    }
+    const normalize = name => normal(name.trim().replace(/\s+/g,' '));
+    const used = new Set();
+    for (const row of eligible) {
+      if (!row.dataset.path.includes('/')) used.add(normalize(row.dataset.path));
+    }
+    if (workingFolder) {
+      try {
+        for await (const name of workingFolder.keys()) used.add(normalize(name));
+      } catch (error) {
+        get('progress').textContent = error.message;
+        return;
+      }
+    }
+    if (pending || previewMoves.disabled) return;
+    const picks = eligible.filter(row => matchesDecision(row,'accepted'))
+      .sort((a,b) => a.dataset.order - b.dataset.order);
+    const list = get('move-list');
+    list.replaceChildren();
+    let moves = 0, collisions = 0;
+    for (const {dataset:{path,flat}} of picks){
+      const ready = normalize(path) === normalize(flat);
+      let name = ready ? path : flat;
+      const stem = flat.slice(0,-4);
+      const suffix = stem.match(/ \[([1-9]\d{0,8})\]$/);
+      let number = suffix ? Number(suffix[1]) : 1;
+      const base = suffix ? stem.slice(0,suffix.index) : stem;
+      if (!ready) {
+        moves++;
+        while (used.has(normalize(name))) name = base + ' [' + (++number) + '].mp3';
+        if (name !== flat) collisions++;
+        used.add(normalize(name));
+      }
+      const line = document.createElement('div');
+      line.className = 'move-row';
+      for (const [tag,value] of [['span',path],['b',name],['strong',ready ? 'In place' : 'Move']]){
+        const cell = document.createElement(tag);
+        cell.textContent = value;
+        line.append(cell);
+      }
+      list.append(line);
+    }
+    stopPlayback();
+    get('move-summary').textContent = moves + ' to move · ' + (picks.length - moves) +
+      ' already in place · ' + collisions + ' name collisions · ' + (rows.length - picks.length) + ' rejected';
+    get('move-request').hidden = !moves;
+    get('review-page').hidden = true;
+    get('move-page').hidden = false;
+    get('stage-title').textContent = 'Move preview';
+    get('stage-name').textContent = 'Stage 2';
+    window.scrollTo(0,0);
+    get('back-review').focus({preventScroll:true});
+  };
+  get('back-review').onclick = () => {
+    get('move-page').hidden = true;
+    get('review-page').hidden = false;
+    get('stage-title').textContent = 'Listening review';
+    get('stage-name').textContent = 'Stage 1';
+    previewMoves.focus();
+  };
   async function locate(root,row){
     const parts = row.dataset.path.split('/');
     check(parts.every(p => p && p !== '.' && p !== '..' && !p.includes('\\')) && /\.mp3$/i.test(parts.at(-1)));
@@ -350,7 +432,7 @@
   }
   function enableDeletion(folder){
     purge.onclick = () => {
-      if (pending) {
+      if (pending || remainingReviews()) {
         result.textContent = 'Wait for pending edits to finish, then try again.';
         return;
       }
@@ -364,7 +446,7 @@
       confirmDelete.textContent = 'Delete permanently (' + targets.length + ')';
       dialog.showModal();
       confirmDelete.onclick = async () => {
-        if (pending) return;
+        if (pending || remainingReviews()) return;
         pending++;
         confirmDelete.disabled = get('purge-cancel').disabled = true;
         dialog.oncancel = e => e.preventDefault();
@@ -486,6 +568,7 @@
         row.addEventListener('toggle', () => { if (row.open) open(row,folder); });
         if (row.open) open(row,folder);
       }
+      workingFolder = folder;
       enableDeletion(folder);
       enable.hidden = true;
       autoAdvance.hidden = false;

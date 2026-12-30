@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from pathlib import Path
 
 
 DISC = re.compile(r"(?:cd|disc|disk)[ _-]*0*(\d+)", re.I)
@@ -85,3 +86,11 @@ def suggest_tags(root_name, path, item):
         if value and not item.get(key):
             source = "filename" if key in hints else "folder"
             item.setdefault("suggestions", {})[key] = {"value": value, "source": source}
+
+
+def flat_name(track):
+    stem = Path(track["path"]).stem
+    stem = re.sub(r"^\s*\d{1,3}(?:\s+-\s+|[.)]\s*)", "", stem)
+    if " - " not in stem and track.get("artist") and track.get("title"):
+        stem = re.sub(r'[\\/:*?"<>|]', "_", f'{track["artist"]} - {track["title"]}')
+    return stem.strip() + ".mp3"

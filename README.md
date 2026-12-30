@@ -84,8 +84,12 @@ flowchart TD
     check -->|Approved| archive["Copy and verify missing files"]
     check -->|Already archived| listen
     archive --> listen["Listen to working copies"]
-    listen -->|Keep| picks["Collect DJ picks in one folder"]
-    listen -->|Pass| retained["Keep the archive copy"]
+    listen --> decided{"Every track marked?"}
+    decided -->|No| listen
+    decided -->|Yes| flat["Preview moves to the review folder root"]
+    flat -->|Approved| picks["Move accepted and WOW tracks, removing track numbers"]
+    picks --> plan["Preview library folders and resolve name collisions"]
+    plan -->|Approved separately| library["Copy picks and verify each file"]
 ```
 
 A single MP3 can go straight to credit review. A whole-disc FLAC with a CUE sheet needs splitting first so each track is encoded only once. If you discover a non-swing release, set it aside for the same basic cataloguing process outside the swing collection.
@@ -192,7 +196,7 @@ After enabling editing, turn on **Auto-advance** to start the next visible revie
 | **Accept** | Include the track in your picks. |
 | **Reject** | Leave the track out of your picks. The file stays in place. |
 
-The red banner at the bottom lists the number of rejected review files across all filters. Click it to review the paths, then confirm permanent deletion or cancel. Only confirmed review MP3s are removed. The editor rechecks saved decisions, audio hashes and pack tags, and removes deleted paths from the decisions file. A failure stops the batch and shows how many files were deleted. Re-enable editing after reopening an old report to hide missing tracks. Regenerate the report to refresh snapshot totals.
+Once all tracks have decisions, the red banner at the bottom lists the number of rejected review files across all filters. Click it to review the paths, then confirm permanent deletion or cancel. Only confirmed review MP3s are removed. The editor rechecks saved decisions, audio hashes and pack tags, and removes deleted paths from the decisions file. A failure stops the batch and shows how many files were deleted. Re-enable editing after reopening an old report to hide missing tracks. Regenerate the report to refresh snapshot totals.
 
 Leaving WOW restores the exact `pack_MM.YY` from Genre. The **Accepted** filter includes WOW tracks. Use **WOW** to see just those favourites. The first decision creates `swing-decisions.json` in the review folder. The file records each choice by relative path and audio hash. It stays out of the archive. After reopening the HTML, enable editing to load your latest choices. Regenerating the report also updates the JSON snapshot, where both WOW and Accept have `decision` set to `accepted`.
 
@@ -222,10 +226,38 @@ Preview the archive for a completed review folder. This also checks the whole ba
 
 The preview shows existing releases, file paths, album artwork and other supported sidecars. It skips byte-identical files and detects identical MP3s even under other filenames. It blocks copies when the same path holds different content or another album folder differs only by a year prefix or spelling case. The skill presents the findings before asking for approval. The command rechecks the plan, creates missing files exclusively and verifies each copy against its source checksum. It leaves the review folder intact.
 
-### 5. Listen and collect picks
+### 5. Collect the picks in the review folder
 
-1. **Listen to the working copies.** Choose the performances you want for DJ use. Keep selections grouped by release until the listening pass is complete. The archive retains every track.
-2. **Collect the picks.** Preview the filenames in one flat folder. Check collisions against both existing picks and the new batch. Two takes can share a title, artist and track number. Preserve distinct performances and check playlist paths before moving files.
+**Stage 1 · Listening review.** WOW and BPM save immediately. Accept and Reject record your choices. Nothing moves automatically. Finish all decisions across the whole batch. Filters only change what you see. Use the separate red banner if you wish to delete rejected review copies.
+
+**Stage 2 · Move preview.** Click **Preview moves**. This view shows each accepted or WOW track and its proposed filename at the top level of the same `-to-review` folder. The preview omits rejected tracks. Send the prompt shown there to your agent, for example
+
+```text
+$swing-music Flatten ~/Downloads/music-to-review
+```
+
+The helper rechecks the folder and decisions and presents a move confirmation. The approved move takes `Artist/Album/01 - Artist - Title.mp3` to `Artist - Title.mp3`. Conflicting names receive `[2]`, `[3]` and so on. Only filenames change. Track numbers in tags, audio, artwork and other metadata remain intact. The move updates saved decision paths and refreshes the listening report. It leaves the album directories, rejected files, originals, archive and main library alone.
+
+### 6. Copy picks to the main library
+
+Once you have checked the flat folder in Finder, ask for a separate library preview.
+
+```text
+$swing-music Migrate ~/Downloads/music-to-review
+```
+
+The helper uses the main Artist tag and an existing library folder. If the names differ it suggests a dedicated folder containing more than half the artist's catalogue entries and shows its evidence. For example, Les Brown may be filed under `Les Brown & Doris Day`. If there is no clear match, choose a folder for the artist or individual track from the existing destinations. The helper never guesses a dance style from BPM.
+
+The preview checks current filenames and names reserved by this batch. A conflicting `Song [3].mp3` becomes `Song [6].mp3` when the first five names are occupied. Matching names or Artist and Title flag possible duplicates. The helper skips verified byte-identical candidates and preserves distinct versions. Approval copies the picks, verifies each copy and keeps every existing library file. Run `./swing update` separately when you want to refresh the catalogue.
+
+For direct CLI use, each command below generates a standalone HTML preview and JSON plan under `reports/`. Repeat the chosen command with `--approve TOKEN` only after reviewing its current plan. A changed plan requires fresh approval. The move step uses hard links within the review folder to reserve names without overwriting files. It requires a filesystem that supports hard links.
+
+```sh
+./swing flatten "/path/to/music-to-review"
+./swing migrate "/path/to/music-to-review"
+./swing migrate "/path/to/music-to-review" --route "Artist=Different Lindy"
+./swing migrate "/path/to/music-to-review" --route "Artist - Title.mp3=Different Swing"
+```
 
 ## Run the scanner directly
 

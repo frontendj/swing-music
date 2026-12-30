@@ -143,6 +143,16 @@ footer{margin:28px 0 24px}
 #purge-dialog::backdrop{background:#10232399}
 #purge-dialog h2{font-size:28px;letter-spacing:-.5px;margin-bottom:12px}
 #purge-list{max-height:40vh;overflow:auto;padding:12px 12px 12px 30px;background:white;font-size:14px}
+#review-stage,#move-request{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:20px;padding:16px 20px;border:1px solid #cadace;background:#edf2e9;border-radius:8px}
+#review-stage>div{flex:1 1 330px}
+#preview-moves{background:var(--teal);border-color:var(--teal);color:white;font-weight:600}
+#move-page{padding:28px 0;overflow-wrap:anywhere}
+#move-page p{margin:12px 0;color:var(--muted)}
+#move-request code{font-size:14px;color:var(--ink);user-select:all}
+.move-row{display:grid;grid-template-columns:1fr 1fr 80px;gap:18px;align-items:center;padding:14px;border-bottom:1px solid var(--line)}
+.move-row:nth-child(odd){background:#fffef9}
+.move-row span{color:var(--muted);font-size:13px}.move-row strong{color:var(--teal)}
+@media(max-width:700px){.move-row{grid-template-columns:1fr;gap:5px}}
 #purge-list li+li{margin-top:8px}
 #purge-dialog form{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 [hidden]{display:none!important}
@@ -188,12 +198,18 @@ main,header>div{width:100%}
 </head>
 <body>
 <header><div>
-<div class="mast kicker">Swing music &nbsp; / &nbsp; $date</div>
-<h1>Listening review</h1>
+<div class="mast kicker">Swing music &nbsp; / &nbsp; <span id="stage-name">Stage 1</span> &nbsp; / &nbsp; $date</div>
+<h1 id="stage-title">Listening review</h1>
 <p>$folder &nbsp; · &nbsp; $catalogue</p>
 <div class="disc" aria-hidden="true"></div>
 </div></header>
-<main>
+<main id="review-page">
+<div id="review-stage" data-blocked="$blocked" hidden>
+  <div><strong id="progress" role="status"></strong>
+    <small>WOW and BPM save immediately. Finish every decision before moving picks. Only the red delete button removes rejects.</small>
+  </div>
+  <button id="preview-moves" disabled>Preview moves →</button>
+</div>
 <dl>
 <div><dt>Tracks in batch</dt><dd>$total</dd></div>
 <div><dt>Possible matches</dt><dd>$candidates</dd></div>
@@ -241,6 +257,13 @@ $warnings
 <form method="dialog"><button id="purge-cancel" autofocus>Cancel</button>
 <button id="purge-confirm" type="button">Delete permanently</button></form>
 </dialog>
+</main>
+<main id="move-page" hidden>
+  <div class="heading"><h2 id="move-summary"></h2><button id="back-review">← Back to review</button></div>
+  <p>Preview only. Accepted tracks go directly into <b>$source</b>. Rejected tracks and the library stay untouched.</p>
+  <div id="move-list"></div>
+  <div id="move-request"><p>To confirm these moves, send this prompt to Codex</p>
+  <code>$$swing-music Flatten "$source"</code></div>
 </main>
 <template id="deck">
 <div class="deck">

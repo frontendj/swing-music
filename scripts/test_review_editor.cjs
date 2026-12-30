@@ -36,6 +36,8 @@ async function test(browser, report, fixture, sequence) {
     await input.waitFor();
   };
   await open();
+  const moves = page.locator('#preview-moves');
+  assert.equal(await moves.isDisabled(), true);
   const choices = page.getByRole('group', {name:'Review decision'}).getByRole('button');
   assert.deepEqual(await choices.allTextContents(), ['☆ WOW','Accept','Reject']);
   const boxes = await choices.evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect()));
@@ -178,7 +180,7 @@ async function test(browser, report, fixture, sequence) {
   assert.equal(await auto.getAttribute('aria-pressed'), 'false');
   const track = name => page.locator('.track[data-path="' + name + '.mp3"]');
   await track('skip').locator('summary').click();
-  await track('skip').locator('[data-choice=accepted]').click();
+  await track('skip').locator('[data-choice=rejected]').click();
   await track('skip').locator('.choices [role=status]').filter({hasText:'Saved'}).waitFor();
   await track('skip').locator('summary').click();
   await unreviewed.click();
@@ -192,10 +194,20 @@ async function test(browser, report, fixture, sequence) {
     assert.equal(await track(name).getAttribute('data-decision'), choice);
     assert.equal(await track(name).isVisible(), false);
   }
+  assert.equal(await moves.isDisabled(), true);
+  assert.equal(await page.locator('#purge').isVisible(), false);
   await track('z-last').locator('[data-choice=accepted]').click();
   await page.locator('.edit-bar [role=status]').filter({hasText:'End of filtered list'}).waitFor();
   assert.equal(await visible(), 0);
   assert.equal(await page.locator('.record.active').count(), 0);
+  assert.equal(await moves.isEnabled(), true);
+  await moves.click();
+  assert.equal(await page.locator('#review-page').isVisible(), false);
+  assert.equal(await page.locator('.move-row').count(), 3);
+  assert.deepEqual(await page.locator('.move-row b').allTextContents(), [
+    'Ella Fitzgerald - Song.mp3','Ella Fitzgerald - Song [2].mp3','Ella Fitzgerald - Song [3].mp3']);
+  await page.locator('#back-review').click();
+  assert.equal(await page.locator('#review-page').isVisible(), true);
   const purge = page.locator('#purge');
   assert.match(await purge.textContent(), /2 rejected/);
   await purge.click();
