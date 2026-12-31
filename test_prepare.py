@@ -19,7 +19,7 @@ class Prepare(unittest.TestCase):
         base = Path(temp.name)
         self.src = base / "Incoming"
         self.src.mkdir()
-        self.dest = base / "Incoming-to-review"
+        self.dest = self.src / "_TO_REVIEW"
         self.plan = base / "plan.json"
         self.data = {"source": str(self.src), "destination": str(self.dest),
                      "action": "convert", "files": [{"input": "one.wav", "output": "one.mp3"}]}
@@ -171,7 +171,8 @@ class Prepare(unittest.TestCase):
         self.assertEqual(str(ID3(result)["TPE1"]), "Band")
         self.assertEqual(list(self.dest.rglob("*.mp3")), [result])
         self.assertFalse((self.dest / "Before").exists())
-        self.assertEqual({p for p in self.src.parent.iterdir() if p.is_dir()}, {self.src, self.dest})
+        self.assertEqual({p for p in self.src.parent.iterdir() if p.is_dir()}, {self.src})
+        self.assertEqual(self.dest.parent, self.src)
         self.assertEqual((self.src / "one.wav").read_bytes(), original)
         self.command("--approve", card["token"], ok=False)
 

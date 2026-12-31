@@ -14,7 +14,7 @@ from test_library import LibrarySandbox
 class ReviewCLI(LibrarySandbox, unittest.TestCase):
     def setUp(self):
         super().setUp()
-        self.review = self.home / "Batch-to-review"
+        self.review = self.home / "_TO_REVIEW"
         self.review.mkdir()
         self.cli("configure", "--library", self.library)
 
@@ -58,6 +58,22 @@ class ReviewCLI(LibrarySandbox, unittest.TestCase):
         self.assertIn("artist_title", b["library_matches"][0]["evidence"])
         self.assertIsNone(b["library_matches"][0]["size_bytes"])
         self.assertEqual(list(self.review.rglob("*.json")), [])
+
+    def test_comparison_window_excludes_only_known_gaps_over_twenty_seconds(self):
+        self.track("Session/01 - Ella Fitzgerald - Song.mp3")
+        length = self.run_review([])["tracks"][0]["duration_seconds"]
+        tags = {"artist":"Ella Fitzgerald","title":"Song","album":"Session"}
+        report = self.run_review([
+            dict(tags, path="exact.mp3", duration_seconds=length + 20),
+            dict(tags, path="longer.mp3", duration_seconds=length + 20.001),
+            dict(tags, path="unknown.mp3"),
+            {"path":"Ella Fitzgerald - Song.mp3","duration_seconds":length + 21},
+        ])
+        matches = report["tracks"][0]["library_matches"]
+        self.assertEqual([(m["path"],m["difference_seconds"]) for m in matches],
+                         [("exact.mp3",20),("unknown.mp3",None)])
+        self.assertEqual(report["close_tracks"],0)
+        self.assertEqual(report["matched_tracks"],1)
 
     def test_size_with_close_duration_is_weak_and_not_a_whole_album(self):
         f = self.track("Session/one.mp3")
@@ -147,7 +163,7 @@ class ReviewCLI(LibrarySandbox, unittest.TestCase):
         self.assertNotIn("<img src=x>", body)
         self.assertIn("Other &amp; Things", body)
         self.assertIn("Old%20%231.mp3", body)
-        self.assertIn("Ella/Song.mp3", body)
+        self.assertNotIn("Ella/Song.mp3", body)
         self.assertNotIn("<script src", body)
         self.assertNotIn("fetch(", body)
         self.assertNotIn("https://", body)
@@ -210,7 +226,7 @@ class ReviewCLI(LibrarySandbox, unittest.TestCase):
         html = next((self.repo / "reports").glob("*.html")).read_text()
         self.assertEqual(html.count('data-audio-hash="'), 1)
         self.assertIn('data-pack="pack_01.26"', html)
-        self.assertIn('data-folder="Batch-to-review"', html)
+        self.assertIn('data-folder="_TO_REVIEW"', html)
         self.assertIn("showDirectoryPicker", html)
         self.assertEqual(song.read_bytes(), old)
         self.cli("configure", "--archive", self.review)

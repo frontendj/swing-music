@@ -1,0 +1,1623 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Swing Music · Batch</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --bg: #f8f6ee;
+        --ink: #192f2d;
+        --muted: #576865;
+        --teal: #126655;
+        --line: #dcded3;
+        --gold: #f2bf60;
+        --paper: #fffef8;
+      }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        margin: 0;
+        font:
+          15px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+      }
+      main,
+      header > div {
+        width: min(1150px, 92%);
+        margin: auto;
+      }
+      header {
+        background: #123735;
+        color: #fffbed;
+        border-bottom: 4px solid var(--gold);
+      }
+      header > div {
+        position: relative;
+        overflow: hidden;
+        padding: 23px 0 32px;
+      }
+      .top,
+      .line,
+      .actions,
+      .stat,
+      .foot {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .top,
+      .line {
+        justify-content: space-between;
+      }
+      .top,
+      .eyebrow,
+      th {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 1.65px;
+        font-weight: 700;
+      }
+      .top {
+        position: relative;
+        z-index: 1;
+        color: var(--gold);
+        padding-bottom: 18px;
+        border-bottom: 1px solid #ffffff27;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .brand i {
+        width: 21px;
+        height: 21px;
+        border-radius: 50%;
+        background: radial-gradient(
+          circle,
+          #123735 12%,
+          var(--gold) 14% 34%,
+          #123735 36% 47%,
+          var(--gold) 48% 53%,
+          transparent 56%
+        );
+        border: 1px solid var(--gold);
+      }
+      .top button {
+        padding: 4px 10px;
+        color: white;
+        background: #123735;
+        border-color: #ffffff55;
+        font-size: 13px;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1,
+      h2,
+      h3 {
+        font:
+          normal 52px/1.1 Georgia,
+          serif;
+        letter-spacing: -1.5px;
+        overflow-wrap: anywhere;
+      }
+      h1 {
+        margin: 25px 0 6px;
+      }
+      h2 {
+        font-size: 34px;
+        letter-spacing: -0.9px;
+      }
+      h3 {
+        font-size: 24px;
+        letter-spacing: -0.4px;
+      }
+      .hero {
+        width: 60%;
+        position: relative;
+        z-index: 1;
+      }
+      #path {
+        color: #bed4cd;
+        overflow-wrap: anywhere;
+        font-size: 14px;
+      }
+      #disc {
+        width: 355px;
+        aspect-ratio: 1;
+        position: absolute;
+        right: 2%;
+        top: 85px;
+        border-radius: 50%;
+        border: 6px solid #081d1f;
+        background: repeating-radial-gradient(circle, transparent 0 4px, #c8d6b61e 5px 6px),
+          conic-gradient(
+            from 30deg,
+            #142629,
+            #47605a 14%,
+            #081b1d 24%,
+            #071f20 46%,
+            #455e57 63%,
+            #091b1d 78%,
+            #0f2120
+          );
+        box-shadow:
+          0 0 0 1px #edba5977,
+          0 0 0 10px #123735,
+          0 0 0 11px #edba5950,
+          0 0 0 21px #123735,
+          0 0 0 22px #edba5930;
+      }
+      #disc:after {
+        content: '';
+        inset: 30%;
+        border-radius: 50%;
+        position: absolute;
+        border: 4px solid #b6553c;
+        background: radial-gradient(
+          circle,
+          #183331 5%,
+          #f5c564 6% 14%,
+          #ba573f 15% 16%,
+          #f5c564 17% 58%,
+          #bc563b 59% 60%,
+          #f5c564 61%
+        );
+      }
+      .stat {
+        gap: 24px;
+        margin-top: 14px;
+        color: #c5ddd4;
+        font-size: 13px;
+      }
+      .stat b {
+        color: #fffef6;
+        font-size: 20px;
+        margin-right: 6px;
+      }
+      .stat span:first-child b {
+        color: var(--gold);
+      }
+      #bar {
+        display: flex;
+        height: 6px;
+        overflow: hidden;
+        border-radius: 6px;
+        background: #345954;
+        margin-top: 10px;
+      }
+      #bar i {
+        background: var(--gold);
+      }
+      #bar i + i {
+        background: #77b8a4;
+      }
+      #bar i + i + i {
+        background: #e58963;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 230px 1fr;
+        gap: 40px;
+        padding: 34px 0 64px;
+      }
+      nav {
+        display: grid;
+        gap: 5px;
+        align-content: start;
+      }
+      nav button {
+        display: flex;
+        text-align: left;
+        align-items: center;
+        gap: 12px;
+        color: var(--ink);
+        background: none;
+        border: 0;
+        padding: 12px;
+      }
+      nav button span {
+        display: grid;
+        place-items: center;
+        width: 27px;
+        height: 27px;
+        border: 1px solid #c9d1c4;
+        border-radius: 50%;
+        font-size: 12px;
+        flex-shrink: 0;
+      }
+      nav button.on {
+        background: #e1ebe3;
+        color: var(--teal);
+      }
+      nav button.on span {
+        background: var(--teal);
+        color: white;
+        border-color: var(--teal);
+      }
+      nav .eyebrow {
+        padding: 8px 12px;
+      }
+      nav small {
+        color: var(--muted);
+        padding: 15px 12px;
+        border-top: 1px solid var(--line);
+        margin-top: 18px;
+      }
+      section {
+        min-width: 0;
+      }
+      p {
+        margin: 9px 0 15px;
+        color: var(--muted);
+      }
+      button,
+      a.btn,
+      select,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+        background: var(--paper);
+        border: 1px solid #c7cec4;
+        padding: 9px 14px;
+        border-radius: 7px;
+        max-width: 100%;
+      }
+      button,
+      a.btn {
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 600;
+        transition: background 0.15s;
+      }
+      button:hover,
+      a.btn:hover {
+        background: #e6eee6;
+      }
+      .primary,
+      a.primary {
+        background: var(--teal);
+        border-color: var(--teal);
+        color: white;
+        padding: 11px 18px;
+      }
+      .primary:hover,
+      a.primary:hover {
+        background: #104b41;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+      .eyebrow {
+        color: var(--teal);
+        margin: 2px 0 9px;
+      }
+      .panel {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--paper);
+        padding: 24px;
+        margin-bottom: 24px;
+      }
+      span.badge {
+        white-space: nowrap;
+      }
+      .badge {
+        font-size: 12px;
+        display: inline-block;
+        background: #dfede4;
+        color: #165f4f;
+        font-weight: 600;
+        border-radius: 5px;
+        padding: 3px 8px;
+      }
+      .gold {
+        color: #81550f;
+        background: #faedc7;
+      }
+      .rust {
+        background: #f8e3d8;
+        color: #8a3722;
+      }
+      .list {
+        margin-top: 16px;
+        border-top: 1px solid var(--line);
+      }
+      .entry {
+        padding: 13px 2px;
+        border-bottom: 1px solid var(--line);
+        overflow-wrap: anywhere;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+      }
+      .entry > div {
+        min-width: 0;
+      }
+      .entry small,
+      small {
+        display: block;
+        color: var(--muted);
+      }
+      details {
+        border-bottom: 1px solid var(--line);
+        padding: 12px 0;
+      }
+      summary {
+        cursor: pointer;
+        overflow-wrap: anywhere;
+        font-weight: 600;
+      }
+      details p {
+        overflow-wrap: anywhere;
+        font-size: 14px;
+      }
+      .tags {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+        gap: 9px;
+        margin: 10px 0;
+      }
+      label {
+        font-size: 13px;
+        color: var(--muted);
+        display: block;
+      }
+      input,
+      select {
+        width: 100%;
+        margin-top: 4px;
+        padding: 8px 10px;
+      }
+      input[type='search'] {
+        width: 230px;
+      }
+      audio,
+      textarea {
+        width: 100%;
+      }
+      textarea {
+        resize: vertical;
+      }
+      dialog {
+        background: var(--paper);
+        color: var(--ink);
+        border: 0;
+        border-radius: 15px;
+        width: min(730px, 95vw);
+        padding: 24px;
+        overflow-wrap: anywhere;
+      }
+      dialog::backdrop {
+        background: #071e1ed1;
+      }
+      #items {
+        max-height: 46vh;
+        overflow: auto;
+        margin-bottom: 16px;
+        border-top: 1px solid var(--line);
+      }
+      dialog.splitting[open] {
+        display: flex;
+        flex-direction: column;
+        max-height: 94dvh;
+      }
+      .splitting #message {
+        font-size: 14px;
+        flex-shrink: 0;
+        margin-bottom: 10px;
+      }
+      .splitting #items {
+        min-height: 90px;
+        overscroll-behavior: contain;
+      }
+      #audition audio:not([hidden]) {
+        display: block;
+        margin: 8px 0 12px;
+      }
+      #audition b {
+        display: block;
+        font-size: 14px;
+      }
+      #audition .warn {
+        margin-bottom: 8px;
+      }
+      .cut.entry {
+        width: 100%;
+        border: none;
+        border-bottom: 1px solid var(--line);
+        padding: 10px;
+        text-align: left;
+        border-radius: 0;
+        font-weight: 500;
+        gap: 12px;
+      }
+      .cut:focus-visible {
+        outline-offset: -3px;
+      }
+      .cut[aria-current] {
+        background: #dceee5;
+      }
+      .cut .time {
+        color: var(--teal);
+        font-weight: 650;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .cut .time small {
+        padding-left: 1.35em;
+        font-weight: 400;
+      }
+      @media (max-width: 640px) {
+        dialog.splitting {
+          padding: 14px;
+        }
+        .cut.entry {
+          gap: 4px;
+        }
+        .cut .time small {
+          display: inline;
+          padding-left: 8px;
+        }
+      }
+      #message {
+        white-space: pre-line;
+        color: var(--ink);
+      }
+      #notice {
+        padding: 14px;
+        margin-bottom: 16px;
+        border-radius: 8px;
+        overflow-wrap: anywhere;
+      }
+      #notice:empty {
+        display: none;
+      }
+      .warn {
+        color: #97321f;
+      }
+      .danger {
+        color: white;
+        background: #9d3727;
+      }
+      .foot {
+        justify-content: flex-end;
+      }
+      #busy {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      @media (max-width: 900px) {
+        main {
+          grid-template-columns: 1fr;
+          gap: 20px;
+          padding-top: 18px;
+        }
+        nav {
+          display: flex;
+          overflow: auto;
+          white-space: nowrap;
+        }
+        nav button {
+          padding: 9px;
+        }
+        nav small,
+        nav .eyebrow {
+          display: none;
+        }
+        #disc {
+          right: -155px;
+        }
+        .hero {
+          width: 75%;
+        }
+      }
+      @media (max-width: 620px) {
+        #disc {
+          display: none;
+        }
+        .hero {
+          width: 100%;
+        }
+        h1 {
+          font-size: 36px;
+        }
+        h2 {
+          font-size: 29px;
+        }
+        .stat {
+          gap: 12px;
+        }
+        .stat b {
+          font-size: 17px;
+        }
+        .entry {
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        .panel {
+          padding: 17px;
+        }
+        input[type='search'] {
+          width: 100%;
+        }
+        header > div {
+          padding: 14px 0 20px;
+        }
+      }
+      .findings {
+        padding: 4px 20px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      .findings summary,
+      .no-issue {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 600;
+      }
+      .findings summary::before {
+        content: '›';
+        color: var(--teal);
+        font-size: 20px;
+        line-height: 1;
+      }
+      .findings details[open] summary::before {
+        transform: rotate(90deg);
+      }
+      .no-issue {
+        color: var(--muted);
+        padding: 13px 0 13px 17px;
+        border-bottom: 1px solid var(--line);
+      }
+      .findings :last-child {
+        border-bottom: 0;
+      }
+      .findings .badge {
+        margin-left: auto;
+      }
+      .scan-file,
+      .recording {
+        padding: 13px 0;
+        border-bottom: 1px solid var(--line);
+        overflow-wrap: anywhere;
+      }
+      .recording audio {
+        margin: 12px 0;
+      }
+      .recording button {
+        margin-top: 10px;
+      }
+      .album-year {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 92px;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 0;
+        border-top: 1px solid var(--line);
+        overflow-wrap: anywhere;
+      }
+      .album-year input {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .skip-list {
+        color: var(--muted);
+      }
+      .destination {
+        overflow-wrap: anywhere;
+      }
+      .list > .eyebrow {
+        margin-top: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <div class="top">
+          <div class="brand"><i></i>Swing Music &nbsp; / &nbsp; Batch</div>
+          <button id="refresh">↻ Refresh</button>
+        </div>
+        <div id="disc"></div>
+        <div class="hero">
+          <h1 id="name">Swing Music</h1>
+          <div id="path"></div>
+          <div class="stat" id="counts"></div>
+          <div id="bar"></div>
+        </div>
+      </div>
+    </header>
+    <main>
+      <nav id="nav" aria-label="Batch stages"></nav>
+      <section>
+        <div role="status" id="notice"></div>
+        <div id="busy" role="status">Opening your batch…</div>
+        <div id="content"></div>
+      </section>
+    </main>
+    <dialog id="plan">
+      <h2 id="title"></h2>
+      <p id="message"></p>
+      <div id="audition"></div>
+      <div id="items"></div>
+      <div class="foot">
+        <button id="cancel" autofocus>Cancel</button><button id="confirm" class="primary">Confirm</button>
+      </div>
+    </dialog>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const esc = (v) =>
+        String(v ?? '').replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        );
+      let state,
+        stage,
+        busy = false,
+        queue,
+        filter = 'ready',
+        routes = {},
+        currentPlan;
+      const content = $('content');
+      const stages = {
+        intake: 'Scan folder',
+        split: 'Split recordings',
+        tags: 'Tag & rename',
+        archive: 'Archive',
+        review: 'Listening review',
+        flatten: 'Collect picks',
+        migrate: 'Main library',
+      };
+      const verbs = {
+        tag: 'Tag and rename',
+        copy_mp3: 'Copy MP3s',
+        convert: 'Convert',
+        split: 'Split tracks',
+        manual_split: 'Split tracks',
+        fix_extension: 'Fix extensions',
+        archive: 'Copy to configured archive',
+        copies: 'Prepare archive and review',
+        originals: 'Move to _ORIGINAL',
+        flatten: 'Move picks',
+        migrate: 'Copy to library',
+      };
+      const labels = { ready: 'Ready', investigate: 'Needs investigation', listen: 'Needs listening' };
+      const evidence = (counts) =>
+        Object.entries(counts || {})
+          .sort((a, b) => b[1] - a[1])
+          .map(([name, n]) => name + ' (' + n + ')')
+          .join(', ') || 'No matches';
+      const choices = { wow: '★ WOW', accepted: 'Accepted', rejected: 'Rejected', undecided: 'Unreviewed' };
+      function notice(text, error = false) {
+        $('notice').textContent = text;
+        $('notice').className = error ? 'rust' : 'badge';
+      }
+      async function api(action, data = {}) {
+        const res = await fetch(action, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        });
+        const json = await res.json();
+        if (!res.ok) throw Error(json.error);
+        return json;
+      }
+      async function run(label, task) {
+        if (busy) return;
+        busy = true;
+        $('busy').textContent = label;
+        document.querySelector('nav').inert = content.inert = true;
+        try {
+          await task();
+        } catch (e) {
+          notice(e.message, true);
+        } finally {
+          busy = false;
+          $('busy').textContent = '';
+          document.querySelector('nav').inert = content.inert = false;
+        }
+      }
+      function header() {
+        const c = state.counts || {},
+          n = state.total || 0;
+        const preparing = ['intake', 'split', 'tags'].includes(stage);
+        const folder = preparing ? state.selected : state.root;
+        $('name').textContent = folder.split('/').pop();
+        const batch = ['_TO_REVIEW', '_TO_LIBRARY'].includes($('name').textContent) ? folder.split('/').at(-2) : $('name').textContent;
+        document.title = batch + ' · Swing Music';
+        $('path').textContent = folder;
+        $('counts').innerHTML = n
+          ? Object.entries(choices)
+              .map(([k, label]) => '<span><b>' + (c[k] || 0) + '</b>' + label + '</span>')
+              .join('')
+          : '<span>Start with uncategorised music</span>';
+        $('bar').innerHTML = ['wow', 'accepted', 'rejected']
+          .map((k) => '<i style="width:' + (100 * (c[k] || 0)) / (n || 1) + '%"></i>')
+          .join('');
+        $('bar').style.display = preparing ? 'none' : '';
+        if (preparing) $('counts').textContent = '';
+        $('nav').innerHTML =
+          '<div class="eyebrow">Workflow</div>' +
+          Object.entries(stages)
+            .filter(([id]) => !state.collected || ['flatten', 'migrate'].includes(id))
+            .filter(([id]) => id !== 'split' || (queue && itemsFor('split').length))
+            .filter(([id]) => id !== 'tags' || !queue || queue.groups.length || stage === 'tags')
+            .map(
+              ([id, label], i) =>
+                '<button data-stage="' +
+                id +
+                '" class="' +
+                (stage === id ? 'on' : '') +
+                '"><span>' +
+                ((id === 'review' && state.complete) || (id === 'flatten' && state.flat && state.complete)
+                  ? '✓'
+                  : '0' + (i + 1)) +
+                '</span>' +
+                label +
+                '</button>',
+            )
+            .join('') +
+          '<small>Local session · ' +
+          n +
+          (state.collected ? ' picks in _TO_LIBRARY<br>' : ' review tracks<br>') + (state.originals?.stored ? 'Originals in _ORIGINAL' : 'Originals stay in place.') + '</small>';
+      }
+      async function refresh(force = false, wanted = '') {
+        state = await api('overview', { refresh: force });
+        queue = null;
+        if (state.workflow !== 6)
+          throw new Error(
+            'This session predates the new scan workflow. Quit Swing Music and reopen your folder from the Dock.',
+          );
+        const initial =
+          state.selected !== state.root || !state.total || state.pending
+            ? 'intake'
+            : !state.complete
+              ? 'review'
+              : state.flat
+                ? 'migrate'
+                : state.picks
+                  ? 'flatten'
+                  : 'review';
+        if (state.collected && wanted !== 'flatten') return show('migrate');
+        await show(Object.hasOwn(stages, wanted) ? wanted : initial);
+      }
+      function previewButton(kind, text) {
+        return '<button class="primary" data-preview="' + kind + '">' + text + ' →</button>';
+      }
+      function listenButton() {
+        return (
+          '<a class="btn primary" href="listen">' +
+          (state.complete ? 'Open review' : state.position?.path ? 'Continue listening' : 'Start listening') +
+          ' →</a>'
+        );
+      }
+      async function show(next) {
+        stage = next;
+        header();
+        content.innerHTML = '';
+        history.replaceState(null, '', '#' + stage);
+        if (['intake', 'split', 'tags'].includes(stage)) {
+          if (!state.source && !state.pending) {
+            content.innerHTML = '<h2>Review folder</h2><p>Open an original folder to scan new music.</p>';
+            return;
+          }
+          if (!queue) {
+            $('busy').textContent = 'Scanning releases, filenames and tags…';
+            queue = await api('intake');
+          }
+          if (stage === 'split' && !itemsFor('split').length) return show('tags');
+          header();
+          scanStats();
+          if (stage === 'intake') scanPage();
+          if (stage === 'split') splitPage();
+          if (stage === 'tags') {
+            filter = Object.keys(labels).find((k) => tagGroups().some((g) => g.category === k)) || 'ready';
+            tagPage();
+          }
+          return;
+        }
+        if (stage === 'archive' && state.local_archive) {
+          if (!queue) queue = await api('intake');
+          header();
+          content.innerHTML = '<h2>Archive and review</h2>' + copyPanel() +
+            (state.total ? '<p>' + stageButton('review', 'Open review', false) + '</p>' : '');
+          return;
+        }
+        if (!state.total) {
+          content.innerHTML =
+            '<h2>' + stages[stage] + '</h2><p>Scan the folder and prepare a release first.</p>';
+          return;
+        }
+        const n = state.total,
+          left = state.counts.undecided || 0;
+        const review = stage === 'review',
+          archive = stage === 'archive',
+          flat = stage === 'flatten';
+        const ready = state.complete && state.flat && state.picks;
+        let title, desc, buttons;
+        if (review) {
+          title = left ? n - left + ' of ' + n + ' reviewed' : 'Listening complete';
+          desc = left
+            ? 'Pick up at the next unreviewed track. WOW and BPM edits save immediately.'
+            : 'Revisit decisions and compare possible matches before filing.';
+          buttons = listenButton() + '<a class="btn" href="listen#all">Show all tracks</a>';
+        } else if (archive) {
+          title = 'Back up the full batch';
+          desc =
+            'Check the configured archive for conflicts and identical copies. Archive before listening, deleting rejects or collecting picks.';
+          buttons =
+            state.flat && state.complete
+              ? '<span class="badge gold">Picks already collected · check the original archive</span>'
+              : previewButton(stage, 'Preview archive');
+        } else if (!state.complete || !state.picks) {
+          title = 'Finish listening first';
+          desc = state.issue || 'Each track needs a decision. Only accepted and WOW tracks can move.';
+          buttons = listenButton();
+        } else if (state.root.endsWith('/_TO_REVIEW') && state.counts.rejected) {
+          title = 'Resolve rejected tracks';
+          desc = 'Remove rejected review copies with the red button or change your decisions before collecting picks.';
+          buttons = listenButton();
+        } else if (flat) {
+          title = state.flat ? 'Picks collected' : state.picks + ' picks to collect';
+          desc = state.collected
+            ? 'Your picks are in _TO_LIBRARY. Decisions and the launcher are in the batch folder.'
+            : state.flat ? 'Review the filenames before copying to the main library.'
+            : state.root.endsWith('/_TO_REVIEW')
+              ? 'Move accepted and WOW tracks into _TO_LIBRARY. Keep decisions and the launcher in the batch folder and remove the empty _TO_REVIEW folder.'
+              : 'Preview the filenames and cleanup for this older review folder.';
+          buttons = state.flat
+            ? '<button class="primary" data-stage="migrate">Main library →</button>'
+            : previewButton(stage, 'Preview moves');
+        } else if (!ready) {
+          title = 'Collect your picks first';
+          desc = 'Review the final filenames together before copying to the library.';
+          buttons = previewButton('flatten', 'Preview moves');
+        } else {
+          title = state.picks + ' picks ready for the library';
+          desc =
+            'Check artist folders, filename conflicts and identical copies before you approve the transfer.';
+          buttons =
+            previewButton(stage, 'Preview library copy') +
+            (state.collected ? '' : '<a class="btn" href="listen#all">Revisit review</a>');
+        }
+        const last = state.history?.[stage];
+        if (review && state.issue) desc += ' ' + state.issue;
+        const receipt = last
+          ? '<p><b>Last copy · ' +
+            esc(last.when) +
+            '</b><br>' +
+            last.copied +
+            ' files → ' +
+            esc(last.folder) +
+            '</p>'
+          : '';
+        if (last && ready && stage === 'migrate') title = 'Check library copies';
+        content.innerHTML =
+          '<div class="panel"><div class="eyebrow">' +
+          stages[stage] +
+          '</div><h2>' +
+          esc(title) +
+          '</h2><p>' +
+          esc(desc) +
+          '</p>' +
+          receipt +
+          '<div class="actions">' +
+          buttons +
+          '</div></div>' +
+          (review ? originalsPanel() : '') +
+          '<div class="line"><h3>' +
+          (review || archive ? 'Review tracks' : 'Selected tracks') +
+          '</h3><input type="search" id="search" placeholder="Find a track or artist…" aria-label="Search tracks"></div>' +
+          '<div class="list" id="songs"></div>';
+        function songs() {
+          const term = $('search').value.toLowerCase();
+          $('songs').innerHTML =
+            state.songs
+              .filter(
+                (t) =>
+                  (review || archive || ['accepted', 'wow'].includes(t.choice)) &&
+                  (t.artist + ' ' + t.title + ' ' + t.path).toLowerCase().includes(term),
+              )
+              .map(
+                (t) =>
+                  '<div class="entry"><div><b>' +
+                  esc(t.title) +
+                  '</b><small>' +
+                  esc(t.artist) +
+                  (t.matches
+                    ? ' · ' + t.matches + ' possible library ' + (t.matches > 1 ? 'matches' : 'match')
+                    : '') +
+                  '</small></div><span class="badge ' +
+                  (t.choice === 'wow' ? 'gold' : t.choice === 'rejected' ? 'rust' : '') +
+                  '">' +
+                  esc(choices[t.choice]) +
+                  '</span></div>',
+              )
+              .join('') || '<p>No matching tracks.</p>';
+        }
+        $('search').oninput = songs;
+        songs();
+      }
+      const issueNames = {
+        names: 'Filenames to standardise',
+        loose: 'Loose or flattened tracks',
+        missing: 'Missing tags',
+        split: 'Possible full recordings',
+        conflict: 'Filename and tag conflicts',
+        numbering: 'Track numbering issues',
+        format: 'Conversion or extension fixes',
+        unreadable: 'Unreadable files',
+      };
+      function itemsFor(key) {
+        return queue.groups.flatMap((g) => g.findings[key] || []);
+      }
+      function scanStats() {
+        const active = queue.groups
+          .filter((g) => g.root === state.source)
+          .reduce((n, g) => n + g.tracks.length, 0);
+        const skipped = queue.skipped.reduce((n, g) => n + g.files, 0);
+        if (state.originals?.stored && !active && !skipped && !queue.pending) {
+          $('counts').innerHTML = '<span><b>' + (state.total || 0) + '</b> Review tracks</span>' +
+            '<span><b>' + (state.counts?.undecided || 0) + '</b> Unreviewed</span>';
+          return;
+        }
+        const stats =
+          state.selected === state.root
+            ? [
+                [queue.pending, 'Awaiting tags'],
+                [state.total || 0, 'Review tracks'],
+              ]
+            : [
+                [active + skipped + queue.prepared, 'Source files'],
+                ...(active ? [[active, 'Tracks to check']] : []),
+                ...(queue.copies?.albums.some((a) => a.year != null)
+                  ? [[queue.copies.albums.filter((a) => a.year != null).length, 'Folder years to check']]
+                  : []),
+                [skipped, 'Already labelled'],
+              ];
+        $('counts').innerHTML = stats
+          .map(([n, label]) => '<span><b>' + n + '</b> ' + label + '</span>')
+          .join('');
+      }
+      function stageButton(id, label, primary = true) {
+        return (
+          '<button class="' +
+          (primary ? 'primary' : '') +
+          '" data-stage="' +
+          id +
+          '">' +
+          esc(label) +
+          ' →</button>'
+        );
+      }
+      function originalsPanel() {
+        const originals = state.originals;
+        if (!originals?.available) return '';
+        return '<div class="panel"><h3>Put away originals</h3>' +
+          '<p>Move the remaining source folders and loose files into <b class="destination">' +
+          esc(originals.folder) + '</b>. Verify both copies before moving anything.</p>' +
+          previewButton('originals', 'Preview original moves') + '</div>';
+      }
+      function copyPanel() {
+        const info = queue.copies;
+        if (!info) return '';
+        const missing = info.albums.filter((album) => album.year != null);
+        const count = info.albums.reduce((n, album) => n + album.tracks, 0);
+        const labels = missing.map((album) =>
+          '<label class="album-year"><span>' + esc(album.path) +
+          '</span><input aria-label="Recording year for ' + esc(album.path) +
+          '" inputmode="numeric" maxlength="4" placeholder="YYYY" data-year="' + esc(album.path) +
+          '" value="' + esc(album.year) + '"></label>',
+        ).join('');
+        const ready = count || info.unarchived;
+        return (
+          '<div class="panel"><div class="eyebrow">Archive and review</div>' +
+          (info.unarchived ? '<h3>' + info.unarchived + ' review tracks to archive</h3>' : '') +
+          (count ? '<h3>' + count + ' labelled tracks ready to copy</h3>' +
+            '<p>Keep filenames and tags unchanged. Check album folder names before copying.</p>' : '') +
+          (labels ? '<strong>Album folders without a year · ' + missing.length +
+            '</strong><p>Use the last recording year for multi-year sessions. Leave unknown years blank.</p>' +
+            labels : '') +
+          '<p class="destination">' +
+          (state.originals?.stored ? '<b>Originals</b> · ' + esc(state.originals.folder) + '<br>' : '') +
+          '<b>Archive</b> · ' + esc(info.archive) +
+          '<br><b>Review</b> · ' + esc(info.review) + '</p>' +
+          (queue.pending ? '<p>Finish tagging pending tracks before archiving.</p>' :
+            (ready || (stage === 'archive' && state.total)) ?
+              previewButton('copies', ready ? 'Preview archive and review' : 'Check local copies') :
+              info.archived ? '<p>Local copies prepared. Changes during listening stay in the review folder.</p>' :
+              '<p>Finish tagging individual MP3s to prepare copies.</p>') +
+          '</div>' + (!ready && !queue.groups.length ? originalsPanel() : '')
+        );
+      }
+      content.addEventListener('input', (event) => {
+        const field = event.target;
+        if (!field.dataset.year) return;
+        const album = queue.copies.albums.find((a) => a.path === field.dataset.year);
+        album.year = field.value.trim();
+      });
+      function scanPage() {
+        const splits = itemsFor('split').length;
+        const findings = Object.entries(issueNames)
+          .map(([code, label]) => {
+            const rows = itemsFor(code);
+            if (!rows.length && !['names', 'loose', 'missing', 'split'].includes(code)) return '';
+            const list = rows
+              .map(
+                (row) =>
+                  '<div class="scan-file"><small>' + esc(row.path) + '</small>' + esc(row.detail) + '</div>',
+              )
+              .join('');
+            const badge =
+              '<span class="badge ' + (rows.length ? 'gold' : '') + '">' + rows.length + '</span>';
+            if (!rows.length) return '<div class="no-issue">' + label + badge + '</div>';
+            return (
+              '<details data-issue="' +
+              code +
+              (code === 'split' && rows.length <= 3 ? '" open' : '"') +
+              '><summary>' +
+              label +
+              badge +
+              '</summary>' +
+              list +
+              '</details>'
+            );
+          })
+          .join('');
+        const action = splits
+          ? stageButton('split', 'Review ' + splits + ' split candidate' + (splits === 1 ? '' : 's'))
+          : queue.groups.length
+            ? stageButton('tags', 'Continue to tags')
+            : state.total && !queue.copies?.unarchived && !queue.copies?.albums.length
+              ? stageButton('review', 'Open review')
+              : '';
+        const skipped = queue.skipped
+          .map(
+            (row) =>
+              '<div class="scan-file">' +
+              esc(row.path) +
+              '<small>' +
+              row.files +
+              ' tracks · ' +
+              esc(row.marker) +
+              '</small></div>',
+          )
+          .join('');
+        content.innerHTML =
+          '<div class="line"><h2>Scan results</h2>' +
+          action +
+          '</div>' +
+          (queue.copies && !queue.groups.length ? copyPanel() : '') +
+          (queue.groups.length
+            ? '<p>Open a finding to see the files. Labelled releases skip tag and filename checks.</p>' +
+              '<div class="findings">' + findings + '</div>'
+            : '') +
+          (skipped
+            ? '<details class="skip-list"><summary>Already labelled · skipped tagging · ' +
+              queue.skipped.length +
+              '</summary>' +
+              skipped +
+              '</details>'
+            : '') +
+          (queue.prepared
+            ? '<p>' + queue.prepared + ' source files already prepared in this batch.</p>'
+            : '') +
+          (queue.copies ? (queue.groups.length ? copyPanel() : '') :
+          '<div class="list"><div class="eyebrow">Destination for approved copies</div><b class="destination">' +
+          esc(state.root) +
+          '</b>' +
+          (state.total
+            ? '<p>' + stageButton('review', 'View ' + state.total + ' review tracks', false) + '</p>'
+            : '') +
+          '</div>') +
+          (queue.copies && queue.groups.length && state.total
+            ? stageButton('review', 'View ' + state.total + ' review tracks', false) : '');
+      }
+      function advice(g) {
+        return (
+          (g.advice ? '<p><b>' + esc(g.advice) + '</b></p>' : '') +
+          (g.prompt
+            ? '<details><summary>Investigate with Codex</summary><textarea rows="3" readonly>' +
+              esc(g.prompt) +
+              '</textarea><button data-copy="' +
+              g.id +
+              '">Copy prompt for Codex</button></details>'
+            : '')
+        );
+      }
+      function splitPage() {
+        const groups = queue.groups.filter((g) => g.findings.split);
+        const available = queue.groups.some((g) => !g.findings.split && Object.keys(g.operations).length);
+        const next = available ? stageButton('tags', 'Continue with other tracks', false) : '';
+        content.innerHTML =
+          '<div class="line"><h2>Split recordings</h2>' +
+          next +
+          '</div>' +
+          '<p>Check the recording and preview the cuts. Continuing leaves unresolved recordings in the source folder.</p>' +
+          groups
+            .map(
+              (g) =>
+                '<div class="panel"><h3>' +
+                esc(g.release) +
+                '</h3>' +
+                advice(g) +
+                g.findings.split
+                  .map((row) => {
+                    const t = g.tracks.find((t) => t.path === row.path);
+                    const cuts = g.operations.split?.filter((f) => f.input === t.path) || [];
+                    return (
+                      '<div class="recording"><b>' +
+                      esc(t.path) +
+                      '</b><small>' +
+                      esc(row.detail) +
+                      '</small>' +
+                      (t.url ? '<audio controls preload="none" src="' + esc(t.url) + '"></audio>' : '') +
+                      (t.check_times
+                        ? '<label>Cut times in seconds · separate with commas, omit start and end<input value="' +
+                          esc(t.times) +
+                          '" placeholder="180.2, 351.7"></label><button data-cut="' +
+                          esc(t.path) +
+                          '" data-id="' +
+                          g.id +
+                          '">Preview cuts</button>'
+                        : cuts
+                            .map(
+                              (f) =>
+                                '<small>' +
+                                esc(f.output) +
+                                ' · ' +
+                                f.start.toFixed(2) +
+                                ' – ' +
+                                f.end.toFixed(2) +
+                                ' s</small>',
+                            )
+                            .join('')) +
+                      '</div>'
+                    );
+                  })
+                  .join('') +
+                (g.operations.split
+                  ? '<button class="primary" data-op="split" data-ids="' +
+                    g.id +
+                    '">Preview ' +
+                    g.operations.split.length +
+                    ' cuts</button>'
+                  : '') +
+                '</div>',
+            )
+            .join('');
+      }
+      function tagGroups() {
+        return queue.groups.filter((g) => !g.findings.split && Object.keys(g.operations).length);
+      }
+      function tagPage() {
+        const all = tagGroups();
+        const groups = all.filter((g) => g.category === filter);
+        const actions = new Map();
+        for (const g of groups)
+          for (const op of Object.keys(g.operations)) {
+            const key = g.root + ' / ' + op;
+            if (!actions.has(key)) actions.set(key, { op, groups: [] });
+            actions.get(key).groups.push(g.id);
+          }
+        const bulk =
+          filter === 'ready'
+            ? [...actions.values()]
+                .filter((a) => a.groups.length > 1)
+                .map(
+                  (a) =>
+                    '<button class="primary" data-op="' +
+                    a.op +
+                    '" data-ids="' +
+                    a.groups.join(',') +
+                    '">Preview ' +
+                    verbs[a.op] +
+                    ' · ' +
+                    a.groups.length +
+                    ' releases</button>',
+                )
+                .join('')
+            : '';
+        content.innerHTML =
+          '<div class="line"><h2>Tag &amp; rename</h2>' +
+          (state.total ? stageButton('archive', 'Continue to archive', false) : '') +
+          '</div>' +
+          '<p>Check the proposed tags and filenames. Approving creates copies in <b class="destination">' +
+          esc(state.root) +
+          '</b>. Originals stay in place.</p>' +
+          (itemsFor('split').length
+            ? '<p class="warn">Recordings awaiting split decisions stay out of this step.</p>'
+            : '') +
+          '<div class="actions">' +
+          Object.entries(labels)
+            .map(([id, label]) => {
+              const count = all.filter((g) => g.category === id).length;
+              return count
+                ? '<button data-tab="' +
+                    id +
+                    '" class="' +
+                    (id === filter ? 'primary' : '') +
+                    '">' +
+                    label +
+                    ' · ' +
+                    count +
+                    '</button>'
+                : '';
+            })
+            .join('') +
+          bulk +
+          '</div>' +
+          (!all.length
+            ? '<p>No releases are ready for this step. Check the scan results for unresolved files.</p>'
+            : '') +
+          groups
+            .map(
+              (g) =>
+                '<details data-group="' +
+                g.id +
+                '" ' +
+                (groups.length === 1 ? 'open' : '') +
+                '><summary>' +
+                esc(g.release === '.' ? g.root.split('/').pop() : g.release) +
+                ' · ' +
+                g.tracks.length +
+                ' tracks</summary>' +
+                (g.reasons.length ? '<p class="warn">' + esc(g.reasons.join(' · ')) + '</p>' : '') +
+                advice(g) +
+                Object.entries(g.operations)
+                  .map(([op, files]) => {
+                    const button =
+                      '<button class="primary" data-op="' +
+                      op +
+                      '" data-ids="' +
+                      g.id +
+                      '">Preview · ' +
+                      verbs[op] +
+                      ' (' +
+                      files.length +
+                      ')</button>';
+                    if (op !== 'tag')
+                      return (
+                        '<p>' +
+                        button +
+                        '</p>' +
+                        files
+                          .map((f) => '<small>' + esc(f.input) + ' → ' + esc(f.output) + '</small>')
+                          .join('')
+                      );
+                    return (
+                      '<p>Check recording years and main artists. Leave uncertain years blank.</p>' +
+                      button +
+                      files
+                        .map(
+                          (f, i) =>
+                            '<details><summary>' +
+                            esc(f.input) +
+                            '</summary><p>' +
+                            esc(f.credit.reason || 'Check credit') +
+                            ' · Catalogue counts ' +
+                            esc(evidence(f.credit.main_artist_counts)) +
+                            '</p><div class="tags" data-fields="' +
+                            i +
+                            '">' +
+                            Object.entries(f.tags)
+                              .map(
+                                ([key, value]) =>
+                                  '<label>' +
+                                  esc(key) +
+                                  '<input data-key="' +
+                                  esc(key) +
+                                  '" value="' +
+                                  esc(value) +
+                                  '"></label>',
+                              )
+                              .join('') +
+                            '</div></details>',
+                        )
+                        .join('')
+                    );
+                  })
+                  .join('') +
+                '</details>',
+            )
+            .join('');
+      }
+      function cutTime(seconds) {
+        const ms = Math.round(seconds * 1000);
+        const part = ((ms % 60000) / 1000).toFixed(3).padStart(6, '0');
+        return Math.floor(ms / 60000) + ':' + part.replace(/\.?0+$/, '');
+      }
+      function splitPreview(files, groups) {
+        const urls = new Map(
+          queue.groups.filter((g) => groups.includes(g.id)).flatMap((g) => g.tracks.map((t) => [t.path, t.url])),
+        );
+        content.querySelectorAll('audio').forEach((a) => a.pause());
+        const panel = $('audition');
+        panel.innerHTML =
+          '<b></b><small>Play the full recording or select a time to listen from that cut.</small>' +
+          '<audio controls controlslist="noplaybackrate" preload="metadata"></audio>' +
+          '<small class="warn" role="status"></small>';
+        const player = panel.querySelector('audio');
+        const status = panel.querySelector('[role=status]');
+        const list = $('items');
+        list.innerHTML = files.map((file, i) =>
+          '<button type="button" class="entry cut" data-cut-index="' + i + '">' +
+          '<span class="time">▶ ' + cutTime(file.start) + ' – ' + cutTime(file.end) +
+          '<small>' + file.start + ' – ' + file.end + ' s</small></span>' +
+          '<span title="' + esc(file.output) + '">' + esc(file.output.split('/').pop()) + '</span></button>',
+        ).join('');
+        const buttons = [...list.querySelectorAll('.cut')];
+        let input;
+        function highlight() {
+          const time = player.currentTime;
+          const active = files.findIndex((f) => f.input === input && f.start <= time && time < f.end);
+          const previous = list.querySelector('[aria-current]');
+          if (previous === buttons[active]) return;
+          previous?.removeAttribute('aria-current');
+          buttons[active]?.setAttribute('aria-current', 'true');
+        }
+        function selectSource(path) {
+          if (input === path) return;
+          player.pause();
+          player.onloadedmetadata = null;
+          input = path;
+          panel.querySelector('b').textContent = path.split('/').pop();
+          panel.querySelector('b').title = path;
+          const url = urls.get(path);
+          player.hidden = !url;
+          status.textContent = url ? '' : 'Playback is unavailable for this format. Check the source in your audio player.';
+          if (url) player.src = url;
+          else player.removeAttribute('src');
+        }
+        player.ontimeupdate = player.onseeking = highlight;
+        player.onerror = () => {
+          status.textContent = 'Unable to play this recording here. Check the source in your audio player.';
+        };
+        buttons.forEach((button, i) => {
+          const file = files[i];
+          button.onclick = () => {
+            selectSource(file.input);
+            if (!urls.get(input)) return;
+            // A click can arrive before metadata, especially when switching tape sides.
+            const seek = () => { player.currentTime = file.start; };
+            if (player.readyState) seek();
+            else player.onloadedmetadata = seek;
+            player.play().catch((error) => {
+              if (error.name !== 'AbortError') status.textContent = 'Playback could not start. Try the Play button.';
+            });
+          };
+        });
+        selectSource(files[0].input);
+        $('plan').addEventListener('close', () => {
+          player.pause();
+          player.onloadedmetadata = null;
+          player.removeAttribute('src');
+          player.load();
+          panel.replaceChildren();
+        }, { once: true });
+      }
+      function planRows(plan, kind) {
+        const rows = (plan.files || []).map((row) => {
+          const destination = row.destination || row.output;
+          const details = [
+            row.status,
+            row.start != null ? row.start.toFixed(3) + ' – ' + row.end.toFixed(3) + ' s' : '',
+            row.reason === 'catalogue' ? '' : row.reason,
+            row.tags
+              ? Object.entries(row.tags)
+                  .map(([k, v]) => k + ' = ' + (v || '—'))
+                  .join(' · ')
+              : '',
+            row.history && Object.keys(row.history).length ? 'Catalogue · ' + evidence(row.history) : '',
+            ...(row.similar || []).map(
+              (m) =>
+                'Possible match · ' +
+                m.path +
+                (m.difference_seconds != null ? ' · Δ ' + m.difference_seconds + 's' : ''),
+            ),
+          ].filter(Boolean);
+          const route =
+            kind === 'migrate' && plan.available_styles && row.status === 'needs_folder'
+              ? '<label>Existing library folder<input data-route="' +
+                esc(row.path) +
+                '" list="styles" placeholder="Choose a folder"></label>'
+              : '';
+          return (
+            '<div class="entry"><div><small>' +
+            esc(row.path || row.input) +
+            '</small><b>' +
+            esc(destination || row.path) +
+            '</b><small>' +
+            esc(details.join(' · ')) +
+            '</small>' +
+            route +
+            '</div></div>'
+          );
+        });
+        for (const extra of plan.cleanup || [])
+          rows.push('<p class="warn">Permanently delete · ' + esc(extra.path) + '</p>');
+        return (
+          rows.join('') +
+          '<datalist id="styles">' +
+          (plan.available_styles || []).map((s) => '<option value="' + esc(s) + '">').join('') +
+          '</datalist>'
+        );
+      }
+      async function preview(data) {
+        const plan = await api('preview', data);
+        currentPlan = { plan, data };
+        const kind = plan.action || data.action || data.kind;
+        $('title').textContent = verbs[kind];
+        const note = plan.confirmation?.questions[0].title || plan.blocked || 'No changes needed.';
+        const extra = {
+          convert:
+            'FFmpeg · 320 kbps or V0 for M4A. Lossy sources will be re-encoded. Artwork stays with the original.',
+          split:
+            'MP3 cuts use frame boundaries. Other formats encode once. Artwork stays with the original.',
+          tag:
+            'Review every filename and tag below. Genre and Composer become ' +
+            plan.pack +
+            '. Empty fields clear existing values.',
+        };
+        $('message').textContent = [note, extra[kind]].filter(Boolean).join('\n');
+        const splitting = kind === 'split' && plan.files?.length > 0;
+        $('plan').classList.toggle('splitting', splitting);
+        if (splitting) splitPreview(plan.files, data.groups);
+        else $('items').innerHTML = planRows(plan, kind);
+        $('items').scrollTop = 0;
+        $('confirm').hidden = !plan.approval && !plan.available_styles;
+        $('confirm').textContent = plan.available_styles
+          ? 'Check destinations'
+          : plan.cleanup?.length
+            ? 'Move and delete ' + plan.cleanup.length + ' extras'
+            : verbs[kind];
+        $('confirm').className = plan.cleanup?.length ? 'danger' : 'primary';
+        $('cancel').textContent = plan.approval || plan.available_styles ? 'Cancel' : 'Close';
+        $('plan').showModal();
+      }
+      $('cancel').onclick = () => $('plan').close();
+      $('confirm').onclick = () => {
+        const { plan, data } = currentPlan;
+        if (plan.available_styles) {
+          document.querySelectorAll('[data-route]').forEach((i) => {
+            if (i.value.trim()) routes[i.dataset.route] = i.value.trim();
+          });
+          $('plan').close();
+          run('Checking folders…', () =>
+            preview({ ...data, routes: Object.entries(routes).map(([p, v]) => p + '=' + v) }),
+          );
+          return;
+        }
+        $('plan').close();
+        run('Applying the confirmed plan. Keep this window open…', async () => {
+          const result = await api('approve', { approval: plan.approval });
+          routes = {};
+          const text = data.kind === 'originals'
+            ? result.moved + ' original items moved'
+            : result.prepared
+            ? result.prepared + ' prepared'
+            : data.kind === 'flatten'
+              ? result.moved + ' moved · ' + result.deleted + ' extras deleted'
+              : result.copied + ' verified copies';
+          notice(data.kind === 'copies'
+            ? 'Archive and review copies verified. Originals are unchanged.'
+            : text + ' · ' + (result.destination || result.library || state.root));
+          const next =
+            data.kind === 'prepare'
+              ? stage === 'split'
+                ? 'split'
+                : 'tags'
+              : ['archive', 'copies', 'originals'].includes(data.kind)
+                ? 'review'
+                : 'migrate';
+          await refresh(false, next);
+          if (data.kind === 'flatten' || data.kind === 'migrate') {
+            const receipt = document.createElement('details');
+            receipt.innerHTML =
+              '<summary>' + esc(text) + ' · Show receipt</summary>' + planRows(result, data.kind);
+            content.prepend(receipt);
+          }
+        });
+      };
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b || busy) return;
+        const d = b.dataset;
+        if (d.copy) {
+          const area = b.previousElementSibling;
+          area.select();
+          navigator.clipboard
+            .writeText(area.value)
+            .then(() => (b.textContent = 'Copied'))
+            .catch(() => (b.textContent = 'Press ⌘C to copy'));
+          return;
+        }
+        if (d.tab) {
+          for (const group of document.querySelectorAll('[data-group]')) {
+            const files = queue.groups.find((g) => g.id === group.dataset.group).operations.tag;
+            for (const box of group.querySelectorAll('[data-fields]')) {
+              for (const field of box.querySelectorAll('input'))
+                files[box.dataset.fields].tags[field.dataset.key] = field.value;
+            }
+          }
+          filter = d.tab;
+          tagPage();
+          return;
+        }
+        if (d.stage) {
+          notice('');
+          run('', () => show(d.stage));
+          return;
+        }
+        if (d.preview) {
+          routes = {};
+          notice('');
+          const data = {kind: d.preview};
+          if (d.preview === 'copies') {
+            data.years = Object.fromEntries(queue.copies.albums.filter((a) => a.year).map((a) => [a.path, a.year]));
+          }
+          run('Checking files and destinations…', () => preview(data));
+          return;
+        }
+        if (d.cut) {
+          const times = b.previousElementSibling.querySelector('input').value;
+          run('Checking cut times…', () =>
+            preview({ kind: 'prepare', action: 'manual_split', groups: [d.id], path: d.cut, times }),
+          );
+          return;
+        }
+        if (d.op) {
+          const groups = d.ids.split(','),
+            tags = {};
+          if (d.op === 'tag')
+            for (const id of groups) {
+              const files = queue.groups.find((g) => g.id === id).operations.tag;
+              document
+                .querySelector('[data-group="' + id + '"]')
+                .querySelectorAll('[data-fields]')
+                .forEach((box) => {
+                  tags[files[box.dataset.fields].input] = Object.fromEntries(
+                    [...box.querySelectorAll('input')].map((i) => [i.dataset.key, i.value.trim()]),
+                  );
+                });
+            }
+          run('Checking preparation plan…', () => preview({ kind: 'prepare', groups, action: d.op, tags }));
+        }
+      });
+      $('refresh').onclick = () => {
+        notice('');
+        run('Refreshing batch…', () => refresh(true, stage));
+      };
+      window.addEventListener('pageshow', (e) => {
+        if (e.persisted) location.reload();
+      });
+      const initial = location.hash.slice(1);
+      run('Opening your batch…', async () => {
+        await refresh(false, initial);
+        if (initial === 'flatten' && state.complete && state.picks && !state.flat &&
+            !(state.root.endsWith('/_TO_REVIEW') && state.counts.rejected))
+          await preview({ kind: 'flatten' });
+      });
+    </script>
+  </body>
+</html>

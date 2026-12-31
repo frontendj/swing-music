@@ -12,9 +12,10 @@ async function test(browser, report, fixture, sequence) {
   const url = 'https://localhost/';
   await page.route(url, route => route.fulfill({contentType:'text/html', path:report}));
   await page.addInitScript(async bytes => {
-    window.showDirectoryPicker = async () => {
+    window.showDirectoryPicker = async options => {
       const root = await navigator.storage.getDirectory();
-      const folder = await root.getDirectoryHandle('Batch-to-review', {create:true});
+      if (options?.id === 'swing-batch') return root;
+      const folder = await root.getDirectoryHandle('_TO_REVIEW', {create:true});
       const file = await folder.getFileHandle('fixture.mp3', {create:true});
       if (!(await file.getFile()).size) {
         const writer = await file.createWritable();
@@ -101,7 +102,7 @@ async function test(browser, report, fixture, sequence) {
   await page.locator('#reset').click();
   const savedPick = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
-    const dir = await root.getDirectoryHandle('Batch-to-review');
+    const dir = await root.getDirectoryHandle('_TO_REVIEW');
     const file = await dir.getFileHandle('swing-decisions.json');
     return JSON.parse(await (await file.getFile()).text()).tracks['fixture.mp3'];
   });
@@ -209,6 +210,8 @@ async function test(browser, report, fixture, sequence) {
   await page.locator('#back-review').click();
   assert.equal(await page.locator('#review-page').isVisible(), true);
   const purge = page.locator('#purge');
+  const nextMoves = page.locator('#next-moves');
+  assert.equal(await nextMoves.isVisible(), false);
   assert.match(await purge.textContent(), /2 rejected/);
   await purge.click();
   assert.deepEqual(await page.locator('#purge-list li').allTextContents(), ['next.mp3','skip.mp3']);
@@ -219,6 +222,11 @@ async function test(browser, report, fixture, sequence) {
   await page.locator('#purge-result').filter({hasText:'Deleted 2 of 2'}).waitFor();
   assert.equal(await purge.isVisible(), false);
   assert.equal(await page.locator('.track').count(), 3);
+  assert.equal(await nextMoves.innerText(), 'Preview moves for 3 picks →');
+  await nextMoves.click();
+  await page.locator('#move-page').waitFor();
+  assert.equal(await page.locator('.move-row').count(), 3);
+  await page.locator('#back-review').click();
   const remaining = await page.evaluate(async () => {
     const dir = await window.showDirectoryPicker();
     const names = [];
@@ -232,6 +240,7 @@ async function test(browser, report, fixture, sequence) {
   await auto.waitFor();
   assert.equal(await page.locator('.track').count(), 3);
   assert.equal(await purge.isVisible(), false);
+  assert.equal(await nextMoves.isVisible(), true);
   // The entire move stays inside this temporary browser's private filesystem.
   await moves.click();
   await page.locator('#apply-moves').click();
@@ -264,7 +273,7 @@ async function test(browser, report, fixture, sequence) {
     const writer = await saved.createWritable();
     await writer.write(JSON.stringify(data));
     await writer.close();
-    window.showDirectoryPicker = async () => dir;
+    window.showDirectoryPicker = async options => options?.id === 'swing-batch' ? navigator.storage.getDirectory() : dir;
   });
   // Generate a fresh report snapshot for the nested source.
   await page.route(url, route => route.fulfill({contentType:'text/html',
@@ -277,7 +286,7 @@ async function test(browser, report, fixture, sequence) {
   const sources = await page.locator('.move-row span').allTextContents();
   const originals = await page.evaluate(async paths => {
     const dir = await window.showDirectoryPicker();
-    window.showDirectoryPicker = async () => dir;
+    window.showDirectoryPicker = async options => options?.id === 'swing-batch' ? navigator.storage.getDirectory() : dir;
     return Promise.all(paths.map(async path => {
       const parent = path.includes('/') ? await dir.getDirectoryHandle('Album') : dir;
       const file = await parent.getFileHandle(path.split('/').at(-1));
@@ -290,13 +299,14 @@ async function test(browser, report, fixture, sequence) {
   await page.locator('#move-status').filter({hasText:/All copies verified|Stopped/}).waitFor();
   assert.match(await page.locator('#move-status').textContent(), /All copies verified/);
   const output = await page.evaluate(async names => {
-    const dir = await window.showDirectoryPicker();
-    const file = await dir.getFileHandle('swing-decisions.json');
-    await dir.getFileHandle('.swing-work.json');
+    const parent = await navigator.storage.getDirectory();
+    const dir = await parent.getDirectoryHandle('_TO_LIBRARY');
+    const file = await parent.getFileHandle('swing-decisions.json');
+    await parent.getFileHandle('.swing-work.json');
     const saved = JSON.parse(await (await file.getFile()).text());
     const paths = [];
     for await (const name of dir.keys()) if (name.endsWith('.mp3')) paths.push(name);
-    for await (const name of (await dir.getDirectoryHandle('Album')).keys()) paths.push(name);
+    for await (const name of parent.keys()) if (name === '_TO_REVIEW') paths.push(name);
     const contents = await Promise.all(names.map(async name =>
       Array.from(new Uint8Array(await (await (await dir.getFileHandle(name)).getFile()).arrayBuffer()))));
     return {paths:paths.sort(),contents,from:names.map(name => saved.tracks[name].moved_from)};
@@ -304,13 +314,6 @@ async function test(browser, report, fixture, sequence) {
   assert.deepEqual(output.contents, originals);
   assert.deepEqual(output.paths,[...names].sort());
   assert.deepEqual(output.from,sources);
-  await page.reload();
-  await page.evaluate(() => {
-    window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Batch-to-review');
-  });
-  await page.locator('#enable').click();
-  await auto.waitFor();
-  assert.deepEqual((await page.locator('.track').evaluateAll(rows=>rows.map(r=>r.dataset.path))).sort(),[...names].sort());
   assert.deepEqual(errors, []);
   process.stdout.write(Buffer.from(bytes));
 }

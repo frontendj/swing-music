@@ -1,6 +1,6 @@
 # Preview and apply one audio action
 
-Create a fresh JSON plan outside the music folders. Set `source` to the absolute original folder for conversion, splitting, extension fixes or direct tagging of original MP3s. Omit `destination`. The helper derives the sibling `<source>-to-review` and reuses it for the batch. Each input is relative to the source and each output is relative to that one review folder. Include every file covered by this card.
+Create a fresh JSON plan outside the music folders. Set `source` to the absolute original folder for conversion, splitting, extension fixes or direct tagging of original MP3s. Omit `destination`. The helper derives `<source>/_TO_REVIEW` inside the selected folder and reuses it for the batch. Each input is relative to the source and each output is relative to that one review folder. Include every file covered by this card.
 
 ```json
 {
@@ -16,7 +16,7 @@ Create a fresh JSON plan outside the music folders. Set `source` to the absolute
 - `copy_mp3` copies original MP3s unchanged into the review folder for a mixed-format release. Finish preparing all tracks in that release before tagging them together.
 - `convert` encodes with libmp3lame at 320 kbps, or V0 for M4A. Disclose lossy sources.
 - `split` needs numeric `start` and `end` in seconds per output. Use CUE INDEX 01 minutes, seconds and frames at 75 frames per second, or inspect embedded chapters using ffprobe. Check each file's timeline, gaps, overlaps, pregaps and last end against duration. Include a track list with times. Ask about missing or conflicting boundaries. MP3 stream copying cuts at frame precision. Other sources encode once as above.
-- `tag` files the MP3s under their final reviewed names. For tracks already prepared by the helper, set `source` to the working folder itself, such as `/music/incoming-to-review`. Check `in_place` is true in the preview. The helper replaces only the listed, unchanged working copies and removes any emptied input directories. For mixed sources, group by source and keep each release together. Every entry needs a `tags` object with exactly seven strings, e.g. `{"artist":"Harry James","title":"Ain't She Sweet","album":"1945 - Session","year":"1945","track":"1/12","disc":"","comment":"Harry James And His Orchestra"}`. Empty album, year, track or disc clears that field. Comment adds the credit to existing notes. Show the current pack value for both Genre and Composer, BPM removal and all cleared fields.
+- `tag` files the MP3s under their final reviewed names. For tracks already prepared by the helper, set `source` to the working folder itself, such as `/music/incoming/_TO_REVIEW`. Check `in_place` is true in the preview. The helper replaces only the listed, unchanged working copies and removes any emptied input directories. For mixed sources, group by source and keep each release together. Every entry needs a `tags` object with exactly seven strings, e.g. `{"artist":"Harry James","title":"Ain't She Sweet","album":"1945 - Session","year":"1945","track":"1/12","disc":"","comment":"Harry James And His Orchestra"}`. Empty album, year, track or disc clears that field. Comment adds the credit to existing notes. Show the current pack value for both Genre and Composer, BPM removal and all cleared fields.
 
 Conversion and splitting take the first audio stream and copy compatible metadata. Flag multiple streams, embedded cover art and sidecar files for review. These operations do not transfer images. Include artwork preservation in the proposed filing or archive step. Keep the original media available.
 
@@ -25,7 +25,7 @@ For example, after preparing `Album/01.mp3` above, the tagging plan uses that sa
 ```json
 {
   "action": "tag",
-  "source": "/music/incoming-to-review",
+  "source": "/music/incoming/_TO_REVIEW",
   "files": [{
     "input": "Album/01.mp3",
     "output": "Harry James/1945 - Session/01 - Harry James - Ain't She Sweet.mp3",

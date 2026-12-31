@@ -114,6 +114,11 @@
   window.addEventListener('beforeunload', e => {
     if (pending) { e.preventDefault(); e.returnValue = ''; }
   });
+  async function appEdit(row,snapshot,changes) {
+    const data = await appRequest('edit', {path:row.dataset.path, audio:row.dataset.audioHash,
+      before:row.dataset.decision, previousBpm:snapshot.tags.TBPM || '', ...changes});
+    return {tags:{TCOM:data.composer, TBPM:data.bpm || undefined}};
+  }
   function editor(row, container, handle, snapshot, folder){
     container.innerHTML = `
       <div class="edit-actions">
@@ -160,7 +165,10 @@
           const original = snapshot.tags.TCOM;
           const composer = choice === 'wow' ? wow() : row.dataset.pack;
           try {
-            await writeChoice(folder,row,choice,() => setComposer(composer));
+            if (inApp) {
+              snapshot = await appEdit(row,snapshot,{choice});
+              row.savedChoice = choice;
+            } else await writeChoice(folder,row,choice,() => setComposer(composer));
           } catch (error) {
             if (snapshot.tags.TCOM !== original) await setComposer(original);
             throw error;
@@ -190,7 +198,8 @@
       status.className = '';
       status.textContent = 'Saving…';
       queue = queue.then(async () => {
-        if (snapshot.tags.TBPM !== value) snapshot = await save(handle,row.dataset,snapshot,'TBPM',value);
+        if (inApp) snapshot = await appEdit(row,snapshot,{bpm:value || ''});
+        else if (snapshot.tags.TBPM !== value) snapshot = await save(handle,row.dataset,snapshot,'TBPM',value);
         showBpm();
         status.textContent = 'Saved · BPM ' + (value ?? 'cleared');
         status.className = '';
@@ -296,7 +305,11 @@
 
   const stage = get('review-stage');
   const previewMoves = get('preview-moves');
-  let workingFolder;
+  const nextMoves = get('next-moves');
+  nextMoves.onclick = () => previewMoves.click();
+  let deletionFailed = false;
+  const staging = bar.dataset.folder === '_TO_REVIEW';
+  let workingFolder, batchFolder;
   stage.hidden = false;
   function remainingReviews(){
     return rows.filter(row => !['accepted','wow','rejected'].includes(row.dataset.decision)).length;
@@ -310,6 +323,8 @@
       left ? left + ' of ' + rows.length + ' tracks still need a decision' :
       'Review complete · ' + picks + ' accepted · ' + (rows.length - picks) + ' rejected';
     previewMoves.disabled = blocked || left > 0 || !picks;
+    nextMoves.hidden = deletionFailed || previewMoves.disabled || picks !== rows.length;
+    nextMoves.textContent = 'Preview moves for ' + picks + (picks === 1 ? ' pick' : ' picks') + ' →';
     purge.hidden = blocked || left > 0 || !n;
     purge.textContent = 'Permanently delete ' + n + ' rejected review ' + (n === 1 ? 'file' : 'files') + '…';
   }
@@ -323,7 +338,7 @@
   let plannedMoves = [], extras = [];
 
   async function checkFolder(folder) {
-    check(folder.name.endsWith('-to-review'), 'Select a review folder ending in -to-review.');
+    check(folder.name === '_TO_REVIEW' || folder.name.endsWith('-to-review'), 'Select the _TO_REVIEW folder.');
     const files = [];
     const expected = new Set(eligible.map(row => row.dataset.path.normalize()));
     async function scan(dir, prefix) {
@@ -336,7 +351,7 @@
         } else if (!prefix && name === '.swing-work.json') {
           const work = JSON.parse(await (await entry.getFile()).text());
           check(!Object.keys(work.pending || {}).length,'Finish preparing pending tracks first.');
-        } else if (prefix || name !== decisionsFile) {
+        } else if (prefix || ![decisionsFile,'Open Swing.command'].includes(name)) {
           const file = await entry.getFile();
           files.push({path:prefix + name,dir,name,file});
         }
@@ -376,11 +391,11 @@
       if (error.name !== 'NotFoundError') throw error;
     }
   }
-  async function copyPick(folder,data,move) {
+  async function copyPick(folder,data,move,destination) {
     const {row,name} = move;
     const {handle,snapshot} = await checkChoice(folder,data,row);
-    await requireFree(folder,name);
-    const target = await folder.getFileHandle(name,{create:true});
+    await requireFree(destination,name);
+    const target = await destination.getFileHandle(name,{create:true});
     const stream = await target.createWritable({mode:'exclusive'});
     try {
       check(!(await target.getFile()).size, 'Destination occupied: ' + name);
@@ -411,31 +426,72 @@
     row.dataset.path = name;
     row.dataset.flat = name;
   }
+  const controls = [decisionsFile, '.swing-work.json', 'Open Swing.command'];
+  async function checkBatch(parent,folder) {
+    check(await (await parent.getDirectoryHandle('_TO_REVIEW')).isSameEntry(folder),
+      'Select the batch folder containing this _TO_REVIEW folder.');
+    const reserved = new Set(['_TO_LIBRARY', ...controls].map(normalize));
+    for await (const name of parent.keys()) {
+      check(!reserved.has(normalize(name)), 'Already exists in batch folder: ' + name);
+    }
+    for await (const [name,entry] of folder.entries()) {
+      if (controls.includes(name) && name !== decisionsFile) {
+        check(entry.kind === 'file' && typeof entry.move === 'function',
+          'Use Collect picks in Swing Music to preserve the batch files.');
+      }
+    }
+  }
+  async function removeEmptyTree(parent,name) {
+    const dir = await parent.getDirectoryHandle(name);
+    const children = [];
+    for await (const [child,entry] of dir.entries()) {
+      check(entry.kind === 'directory', 'Unexpected file left in review: ' + child);
+      children.push(child);
+    }
+    for (const child of children) await removeEmptyTree(dir,child);
+    await parent.removeEntry(name);
+  }
   async function moveBatch(folder,plan) {
+    if (staging) {
+      check(plan.length === rows.length, 'Resolve rejected tracks in review first.');
+      await checkBatch(batchFolder,folder);
+    }
     const current = await checkFolder(folder);
     check(current.length === extras.length && current.every((item,i) =>
       item.path === extras[i].path && sameExtra(item.file,extras[i].file)),
       'Non-MP3 files changed. Preview again.');
-    const file = await folder.getFileHandle(decisionsFile,{create:true});
+    const sourceFile = await folder.getFileHandle(decisionsFile,{create:true});
+    const data = await readChoices(sourceFile);
+    for (const row of eligible) await checkChoice(folder,data,row);
+    const before = JSON.stringify(data);
+    const destination = staging ? await batchFolder.getDirectoryHandle('_TO_LIBRARY',{create:true}) : folder;
+    const file = staging ? await batchFolder.getFileHandle(decisionsFile,{create:true}) : sourceFile;
     const writer = await file.createWritable({mode:'exclusive'});
-    let data;
     try {
-      data = await readChoices(file);
-      for (const row of eligible) await checkChoice(folder,data,row);
-      for (const {name} of plan) await requireFree(folder,name);
+      if (staging) check(!(await file.getFile()).size, 'Batch decisions already exist.');
+      for (const {name} of plan) await requireFree(destination,name);
       for (const [i,move] of plan.entries()) {
         moveStatus.textContent = 'Copying and verifying ' + (i+1) + ' of ' + plan.length + '…';
-        move.tags = await copyPick(folder,data,move);
+        move.tags = await copyPick(folder,data,move,destination);
         move.label.textContent = 'Verified';
         const {path,audioHash,decision} = move.row.dataset;
         data.tracks[move.name] = {audio_hash:audioHash, decision:'accepted', wow:decision === 'wow', moved_from:path};
-        delete data.tracks[path];
+        if (move.name !== path) delete data.tracks[path];
       }
+      check(JSON.stringify(await readChoices(sourceFile)) === before, 'Review decisions changed.');
       await writer.write(JSON.stringify(data,null,2) + '\n');
       await writer.close();
     } catch (error) {
       await writer.abort().catch(()=>{});
       throw error;
+    }
+    if (staging) {
+      check(JSON.stringify(await readChoices(file)) === JSON.stringify(data), 'Check saved decisions.');
+      const records = [];
+      for await (const [name,entry] of folder.entries()) {
+        if (controls.includes(name) && name !== decisionsFile) records.push(entry);
+      }
+      for (const entry of records) await entry.move(batchFolder,entry.name);
     }
     // Keep all sources until all copies and the updated decisions are durable.
     for (const [i,move] of plan.entries()) {
@@ -446,7 +502,7 @@
         saved.tracks[name].audio_hash === row.dataset.audioHash &&
         saved.tracks[name].decision === 'accepted', 'Decisions changed. Check both paths.');
       const source = await locate(folder,row);
-      const copy = await folder.getFileHandle(name);
+      const copy = await destination.getFileHandle(name);
       check(equal((await read(copy,row.dataset,true)).bytes,tags) &&
         equal((await read(source.handle,row.dataset,true)).bytes,tags), 'Files changed. Check both paths.');
       await source.dir.removeEntry(source.name);
@@ -454,6 +510,11 @@
       move.done = true;
     }
     await removeExtras(extras);
+    if (staging) {
+      check(JSON.stringify(await readChoices(sourceFile)) === before, 'Review decisions changed.');
+      await folder.removeEntry(decisionsFile);
+      await removeEmptyTree(batchFolder,'_TO_REVIEW');
+    }
   }
   applyMoves.onclick = async () => {
     if (pending || !(plannedMoves.length || extras.length)) return;
@@ -462,6 +523,15 @@
       if (workingFolder && !previewMoves.disabled) await previewMoves.onclick();
       else moveStatus.textContent = workingFolder ? 'Return to review to check the latest decisions.' : info.textContent;
       return;
+    }
+    if (staging) {
+      try {
+        batchFolder = await window.showDirectoryPicker({id:'swing-batch', mode:'readwrite', startIn:workingFolder});
+        await checkBatch(batchFolder,workingFolder);
+      } catch (error) {
+        moveStatus.textContent = error.name === 'AbortError' ? 'Selection cancelled.' : error.message;
+        return;
+      }
     }
     get('move-cleanup').hidden = !extras.length;
     get('cleanup-label').textContent = 'Permanently delete ' + extras.length + ' non-MP3 files after verification';
@@ -487,7 +557,7 @@
     try {
       await moveBatch(workingFolder,plan);
       get('stage-title').textContent = 'Moves complete';
-      get('move-summary').textContent = plan.length + ' moved · ' + workingFolder.name;
+      get('move-summary').textContent = plan.length + ' moved · ' + (staging ? '_TO_LIBRARY' : workingFolder.name);
       moveStatus.textContent = 'All copies verified. ' + (extras.length ? extras.length + ' non-MP3 files deleted. ' : '') + 'The main library is unchanged.';
       applyMoves.hidden = true;
       get('back-review').hidden = true;
@@ -516,12 +586,13 @@
     extras = [];
     const used = new Set();
     for (const row of eligible) {
-      if (!row.dataset.path.includes('/')) used.add(normalize(row.dataset.path));
+      if (staging ? normalize(row.dataset.path) === normalize(row.dataset.flat) : !row.dataset.path.includes('/'))
+        used.add(normalize(row.dataset.path));
     }
     if (workingFolder) {
       try {
         extras = await checkFolder(workingFolder);
-        for await (const name of workingFolder.keys()) used.add(normalize(name));
+        if (!staging) for await (const name of workingFolder.keys()) used.add(normalize(name));
       } catch (error) {
         get('progress').textContent = moveStatus.textContent = error.message;
         applyMoves.disabled = true;
@@ -536,7 +607,8 @@
     let moves = 0, collisions = 0;
     for (const row of picks){
       const {path,flat} = row.dataset;
-      const ready = normalize(path) === normalize(flat);
+      const same = normalize(path) === normalize(flat);
+      const ready = same && !staging;
       let name = ready ? path : flat;
       const stem = flat.slice(0,-4);
       const suffix = stem.match(/ \[([1-9]\d{0,8})\]$/);
@@ -544,7 +616,7 @@
       const base = suffix ? stem.slice(0,suffix.index) : stem;
       if (!ready) {
         moves++;
-        while (used.has(normalize(name))) name = base + ' [' + (++number) + '].mp3';
+        while (!same && used.has(normalize(name))) name = base + ' [' + (++number) + '].mp3';
         if (name !== flat) collisions++;
         used.add(normalize(name));
       }
@@ -562,12 +634,14 @@
     get('move-summary').textContent = moves + ' to move · ' + (picks.length - moves) +
       ' already in place · ' + collisions + ' name collisions · ' + (rows.length - picks.length) + ' rejected';
     const supported = !!(window.showDirectoryPicker && crypto.subtle);
-    applyMoves.disabled = false;
+    applyMoves.disabled = staging && picks.length !== rows.length;
     moveStatus.className = '';
     applyMoves.hidden = (!moves && !extras.length) || !supported;
     applyMoves.textContent = workingFolder ?
-      (moves ? 'Move ' + moves + ' tracks…' : 'Review cleanup…') : 'Select review folder…';
-    moveStatus.textContent = extras.length ? 'Preview only. Review ' + extras.length +
+      staging ? 'Select batch folder…' : (moves ? 'Move ' + moves + ' tracks…' : 'Review cleanup…') : 'Select review folder…';
+    moveStatus.textContent = applyMoves.disabled ? 'Return to review to resolve rejected MP3s first.' :
+      staging && workingFolder ? 'Select the parent folder containing _TO_REVIEW. Confirm the move to _TO_LIBRARY in the next dialog.' :
+      extras.length ? 'Preview only. Review ' + extras.length +
       ' non-MP3 files for permanent deletion in the confirmation window.' :
       !moves ? 'All accepted tracks are already in place.' :
       !supported ? 'Open this report in Chrome to move files.' :
@@ -604,6 +678,11 @@
     row.remove();
   }
   async function deleteRejected(folder,targets){
+    if (inApp) {
+      await appRequest('purge', {targets:Object.fromEntries(targets.map(r=>[r.dataset.path,r.dataset.audioHash]))});
+      for (const row of targets) dropRow(row);
+      return;
+    }
     const file = await folder.getFileHandle(decisionsFile);
     const stream = await file.createWritable({mode:'exclusive'});
     let data, removed = 0;
@@ -667,9 +746,11 @@
           confirmDelete.disabled = get('purge-cancel').disabled = false;
           dialog.oncancel = null;
           dialog.close();
+          deletionFailed = !!error || before - rows.length !== targets.length;
           updateDecisions();
           result.textContent = 'Deleted ' + (before - rows.length) + ' of ' + targets.length +
-            ' review files.' + error + ' Report totals above reflect the original snapshot.';
+            ' review files.' + error + ' Totals above are from before deletion.';
+          if (!nextMoves.hidden) nextMoves.focus();
         }
       };
     };
@@ -758,6 +839,10 @@
     container.textContent = 'Reading tags…';
     record.append(container);
     try {
+      if (inApp) {
+        editor(row,container,null,{tags:{TCOM:row.dataset.composer,TBPM:row.dataset.bpm || undefined}},null);
+        return;
+      }
       const {handle} = await locate(root,row);
       editor(row,container,handle,await read(handle,row.dataset,true),root);
     } catch (error) {
@@ -766,6 +851,65 @@
   }
 
   bar.hidden = false;
+  if (inApp) {
+    enable.hidden = true;
+    autoAdvance.hidden = false;
+    bar.classList.add('done');
+    info.textContent = 'Decisions, WOW and BPM save to this batch.';
+    for (const row of eligible) {
+      row.savedChoice = row.dataset.decision;
+      row.addEventListener('toggle',()=>{ if (row.open) open(row,null); });
+    }
+    enableDeletion(null);
+    refreshBanner();
+    previewMoves.onclick = () => { if (!pending) location.href = './#flatten'; };
+    const query = get('query'), album = get('album');
+    let lastPath = '', seconds = 0, timer, lastSave = 0;
+    function remember() {
+      clearTimeout(timer);
+      const row = current?.deck.closest('.track') || eligible.find(r=>r.open && !r.hidden);
+      if (row && lastPath !== row.dataset.path) { lastPath = row.dataset.path; seconds = 0; }
+      if (current?.index === 0) seconds = Math.floor(audio.currentTime || 0);
+      lastSave = Date.now();
+      appRequest('position',{path:lastPath,seconds,filter,query:query.value,album:album.value,
+        decision:decisionFilter.value,auto:autoEnabled()}).catch(()=>{info.textContent='Could not save listening position.';});
+    }
+    function schedule(){ clearTimeout(timer); timer = setTimeout(remember,350); }
+    window.addEventListener('pagehide',remember);
+    window.addEventListener('pageshow',e=>{if(e.persisted) location.reload();});
+    audio.addEventListener('timeupdate',()=>{if (Date.now()-lastSave>4000) remember();});
+    audio.addEventListener('pause',schedule);
+    document.addEventListener('click',schedule);
+    document.addEventListener('input',schedule);
+    document.addEventListener('change',schedule);
+    appRequest('resume').then(state=>{
+      if (state.auto) autoAdvance.click();
+      if (location.hash === '#all') return;
+      query.value = state.query || '';
+      album.value = state.album || '';
+      if (album.selectedIndex < 0) album.selectedIndex = 0;
+      decisionFilter.value = state.decision || '';
+      filter = state.filter || 'all';
+      update();
+      const previous = eligible.find(r=>r.dataset.path === state.path);
+      const next = r=>!r.hidden && r.dataset.decision === 'undecided';
+      const row = (previous && next(previous) && previous) ||
+        eligible.slice(eligible.indexOf(previous)+1).find(next) || eligible.find(next) ||
+        (previous && !previous.hidden && previous);
+      if (!row) return;
+      row.open = true;
+      lastPath = row.dataset.path;
+      seconds = previous === row ? Number(state.seconds) || 0 : 0;
+      if (seconds) {
+        const resume = document.createElement('button');
+        resume.textContent = 'Resume at ' + clock(seconds);
+        resume.onclick = ()=>{play(row.querySelector('.deck'),0,'single',seconds);resume.remove();};
+        row.querySelector('.sources').prepend(resume);
+      }
+      requestAnimationFrame(()=>row.scrollIntoView({block:'center'}));
+    }).catch(error=>{info.textContent=error.message;});
+    return;
+  }
   if (!window.showDirectoryPicker || !crypto.subtle){
     enable.hidden = true;
     info.textContent = 'Open this file directly in Chrome to save decisions, WOW and BPM.';

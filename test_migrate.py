@@ -13,7 +13,7 @@ class MigrateCLI(LibrarySandbox, unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.cli("configure", "--library", self.library)
-        self.root = self.home.resolve() / "Music-to-review"
+        self.root = self.home.resolve() / "_TO_REVIEW"
         self.root.mkdir()
         self.artist = self.library / "Ella Fitzgerald"
         self.artist.mkdir()
@@ -46,9 +46,12 @@ class MigrateCLI(LibrarySandbox, unittest.TestCase):
     def collect(self):
         card = self.flatten()
         self.assertIn("confirmation", card)
-        return self.flatten("--approve", card["token"])
+        result = self.flatten("--approve", card["token"])
+        self.root = Path(result["destination"])
+        return result
 
     def test_copy_only_picks_remove_numbers_preserve_tags_and_retry(self):
+        self.root = self.root.rename(self.root.with_name("Batch-to-review"))
         a = self.track("A/01 - Ella Fitzgerald - Song.mp3")
         b = self.track("B/02 - Ella Fitzgerald - Song.mp3", "wow", extra=b"second")
         rejected = self.track("C/03 - Ella Fitzgerald - No.mp3", "rejected", title="No")
@@ -71,6 +74,18 @@ class MigrateCLI(LibrarySandbox, unittest.TestCase):
         again = self.preview()
         self.assertEqual(again["summary"]["identical"], 2)
         self.assertNotIn("token", again)
+
+    def test_longer_versions_still_reserve_names_without_being_suggested(self):
+        name = "Ella Fitzgerald - Song.mp3"
+        self.track(name)
+        self.assertNotIn("token", self.preview())
+        self.collect()
+        (self.artist / name).write_bytes(b"longer performance")
+        self.index.write_text(json.dumps({"tracks":[{"path":"Ella Fitzgerald/" + name,
+            "artist":"Ella Fitzgerald","title":"Song","duration_seconds":120}]}))
+        row, = self.preview()["files"]
+        self.assertEqual(row["similar"], [])
+        self.assertEqual(row["destination"], "Ella Fitzgerald/Ella Fitzgerald - Song [2].mp3")
 
     def test_live_folder_suffixes_batch_collisions_and_approval_changes(self):
         for n in range(1, 6):
@@ -155,6 +170,27 @@ class MigrateCLI(LibrarySandbox, unittest.TestCase):
         self.assertEqual(self.collect()["moved"], 1)
         self.assertTrue((self.root / "Ella Fitzgerald - Song.mp3").exists())
 
+    def test_collect_requires_separate_reject_deletion_and_clear_destination(self):
+        accepted = self.track("Ella Fitzgerald - Song.mp3")
+        rejected = self.track("One/No.mp3", "rejected", title="No")
+        self.assertNotIn("token", self.flatten())
+        self.assertTrue(rejected.exists())
+        rejected.unlink()
+        token = self.flatten()["token"]
+        for name in ("swing-decisions.json", "Open Swing.command", ".swing-work.json", "_TO_LIBRARY"):
+            existing = self.root.parent / name
+            existing.write_text("untouched")
+            self.cli("flatten", self.root, "--approve", token, ok=False)
+            self.assertEqual(existing.read_text(), "untouched")
+            self.assertTrue(accepted.exists())
+            existing.unlink()
+        expected = accepted.read_bytes()
+        self.assertEqual(self.collect()["moved"], 1)
+        self.assertEqual(self.root.name, "_TO_LIBRARY")
+        self.assertFalse(accepted.parent.exists())
+        self.assertEqual((self.root / accepted.name).read_bytes(), expected)
+        self.assertEqual(self.preview()["summary"]["new"], 1)
+
     def test_root_collisions_and_late_files_preserve_all_originals(self):
         first = self.track("Ella Fitzgerald - Song.mp3",extra=b"first")
         second = self.track("A/01 - Ella Fitzgerald - Song.mp3",extra=b"second")
@@ -167,7 +203,7 @@ class MigrateCLI(LibrarySandbox, unittest.TestCase):
         self.assertNotIn("token", self.flatten())
         other.unlink()
         self.collect()
-        self.assertNotEqual(first.read_bytes(), other.read_bytes())
+        self.assertNotEqual((self.root / first.name).read_bytes(), (self.root / other.name).read_bytes())
         self.assertFalse(second.exists())
 
     def test_changed_decisions_and_pending_batch_never_copy(self):
@@ -217,6 +253,7 @@ class MigrateCLI(LibrarySandbox, unittest.TestCase):
         self.assertEqual(self.preview()["summary"]["new"], 1)
 
     def test_cleanup_never_follows_a_link_or_deletes_a_rejected_mp3(self):
+        self.root = self.root.rename(self.root.with_name("Batch-to-review"))
         self.track("Album/01 - Ella Fitzgerald - Song.mp3")
         reject = self.track("Album/02 - Ella Fitzgerald - No.MP3", "rejected", title="No")
         outside = self.inbox / "art.png"

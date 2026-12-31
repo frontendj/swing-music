@@ -17,7 +17,7 @@ from mutagen.id3 import COMM, Frames
 from mutagen.mp3 import MP3
 
 from duplicates import save_review
-from processed import AUDIO, WORK_FILE, inventory, release_dir
+from processed import AUDIO, PICKS, WORK_FILE, inventory, is_review_folder, original_folder, release_dir, review_folder
 from swing import normal, read_track
 
 
@@ -77,17 +77,16 @@ def tag_copy(out, fields, pack):
             f"Check DJ tags in {out}")
 
 
-SUFFIX = "-to-review"
-
-
 def version(path):
     stat = path.stat()
     return [stat.st_ino, stat.st_size, stat.st_mtime_ns]
 
 
 def workspace(plan, source):
-    in_place = source.name.endswith(SUFFIX)
-    target = source if in_place else source.with_name(source.name + SUFFIX)
+    in_place = is_review_folder(source)
+    target = source if in_place else review_folder(source)
+    require(source.name != PICKS and not (target.parent / PICKS).exists(),
+            "This batch already has _TO_LIBRARY. Open it for migration.")
     requested = Path(plan.get("destination", target)).expanduser().absolute()
     require(requested.resolve() == target and not requested.is_symlink() and not target.is_symlink(),
             f"Use the batch working folder: {target}")
@@ -98,7 +97,7 @@ def workspace(plan, source):
         require(marker.is_file() and not marker.is_symlink(),
                 f"Existing folder is not managed by swing-music: {target}")
         state = json.loads(marker.read_text(encoding="utf-8"))
-        require(isinstance(state, dict) and state.get("original") == target.name.removesuffix(SUFFIX)
+        require(isinstance(state, dict) and state.get("original") == original_folder(target).name
                 and isinstance(state.get("pending"), dict), "Invalid working folder record")
     return target, state
 
@@ -280,6 +279,10 @@ def apply(plan, card, jobs):
         elif card["action"] != "tag":
             for _, rel, *_ in jobs:
                 state["pending"][rel.as_posix()] = version(stage / rel)
+        if not card["in_place"]:
+            prepared = state.setdefault("prepared", {})
+            for src, *_ in jobs:
+                prepared[src.relative_to(source).as_posix()] = version(src)
         (stage / WORK_FILE).write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
         if target.exists():
             publish(target, stage, jobs, source == target)

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; $policy; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Listening review · $folder</title>
 <style>
 *{box-sizing:border-box}
@@ -138,14 +138,18 @@ footer{margin:28px 0 24px}
 #purge,#purge-confirm,#confirm-moves.with-cleanup{background:#ae262d;border-color:#ae262d;color:white;font-weight:650}
 #purge{width:100%;padding:16px;font-size:16px}
 #purge:hover,#purge-confirm:hover{background:#891921}
-#purge-result{margin:12px 0 32px;overflow-wrap:anywhere}
+#review-finish{margin:12px 0 32px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
+#review-finish:has(#next-moves:not([hidden])){padding:16px 20px;border:1px solid #cadace;background:#edf2e9;border-radius:8px}
+#purge-result{flex:1 1 300px;overflow-wrap:anywhere}
+#purge-result:empty{display:none}
+#next-moves{margin-left:auto;padding:12px 18px}
 dialog{width:min(92%,560px);border:0;border-radius:12px;padding:24px;color:var(--ink);background:var(--cream);overflow-wrap:anywhere}
 dialog::backdrop{background:#10232399}
 dialog h2{font-size:28px;letter-spacing:-.5px;margin-bottom:12px}
 #cleanup-list,#purge-list{max-height:40vh;overflow:auto;padding:12px 12px 12px 30px;background:white;font-size:14px}
 #review-stage,#move-request{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:20px;padding:16px 20px;border:1px solid #cadace;background:#edf2e9;border-radius:8px}
 #review-stage>div{flex:1 1 330px}
-#preview-moves,#apply-moves,#confirm-moves{background:var(--teal);border-color:var(--teal);color:white;font-weight:600}
+#preview-moves,#next-moves,#apply-moves,#confirm-moves{background:var(--teal);border-color:var(--teal);color:white;font-weight:600}
 #move-page{padding:28px 0;overflow-wrap:anywhere}
 #move-page p{margin:12px 0;color:var(--muted)}
 #move-request p{margin:0;flex:1 1 280px;color:var(--ink)}
@@ -200,9 +204,9 @@ main,header>div{width:100%}
 }
 </style>
 </head>
-<body>
+<body data-mode="$mode">
 <header><div>
-<div class="mast kicker">Swing music &nbsp; / &nbsp; <span id="stage-name">Stage 1</span> &nbsp; / &nbsp; $date</div>
+<div class="mast kicker">$navigation &nbsp; / &nbsp; <span id="stage-name">Stage 1</span> &nbsp; / &nbsp; $date</div>
 <h1 id="stage-title">Listening review</h1>
 <p>$folder &nbsp; · &nbsp; $catalogue</p>
 <div class="disc" aria-hidden="true"></div>
@@ -253,7 +257,10 @@ $warnings
 </section>
 <footer><span>Recording links open local audio files on the original computer.</span><button id="print" hidden>Print report</button></footer>
 <button id="purge" hidden></button>
-<p id="purge-result" role="status"></p>
+<div id="review-finish">
+  <p id="purge-result" role="status"></p>
+  <button id="next-moves" hidden>Preview moves →</button>
+</div>
 <dialog id="purge-dialog" aria-labelledby="purge-title">
 <h2 id="purge-title">Delete rejected files?</h2>
 <p>This permanently deletes the following MP3s from <strong>$folder</strong>, including tracks hidden by filters. This cannot be undone. Other copies stay in place.</p>
@@ -264,14 +271,14 @@ $warnings
 </main>
 <main id="move-page" hidden>
   <div class="heading"><h2 id="move-summary"></h2><button id="back-review">← Back to review</button></div>
-  <p>Destination &nbsp; <b>$source</b></p>
+  <p>Destination &nbsp; <b>$destination</b></p>
   <div id="move-request"><p role="status" id="move-status"></p>
     <button id="apply-moves">Move tracks…</button>
   </div>
   <dialog id="move-dialog" aria-labelledby="move-title">
     <h2 id="move-title">Move accepted tracks?</h2>
-    <p>Copy the listed tracks to the top of <strong>$folder</strong>. Each copy is verified before its source is removed. Keep this page open and leave the folder unchanged until the move finishes.</p>
-    <p>Rejected MP3s, originals, archive and library stay in place.</p>
+    <p>Move the listed tracks to <strong>$destination</strong>. Each copy is verified before its source is removed. Keep this page open and leave the folder unchanged until the move finishes.</p>
+    <p>$collection Originals, archive and library stay in place.</p>
     <section id="move-cleanup" hidden><strong id="cleanup-label"></strong>
       <ul id="cleanup-list"></ul>
     </section>
@@ -306,6 +313,8 @@ $warnings
   </div>
 </div>
 <script>
+const inApp = document.body.dataset.mode === 'app';
+$request
 const rows = [...document.querySelectorAll('.track')];
 const buttons = [...document.querySelectorAll('[data-filter]')];
 const get = id => document.getElementById(id);
@@ -435,7 +444,7 @@ for (const row of rows) {
   const position = () => current?.deck === deck && !audio.ended ? audio.currentTime : 0;
   row.querySelectorAll('.record').forEach((record,i) => {
     const link = record.querySelector('a');
-    if (!link || link.protocol !== 'file:') return;
+    if (!link || (inApp ? link.origin !== location.origin : link.protocol !== 'file:')) return;
     const index = deck.copies.length;
     const button = document.createElement('button');
     button.textContent = i ? 'Library ' + i : 'Review';

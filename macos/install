@@ -1,0 +1,48 @@
+#!/bin/sh
+# Run from a local checkout after ./setup. Installs for this user only.
+set -eu
+repo=$(CDPATH='' cd "$(dirname "$0")/.." && pwd)
+cd "$repo"
+test -x .venv/bin/python || { echo 'Run ./setup first.' >&2; exit 1; }
+target="$HOME/Applications/Swing Music.app"
+if [ -e "$target" ] || [ -L "$target" ]; then
+    echo "Move the previous $target aside before installing." >&2
+    exit 1
+fi
+mkdir -p "$HOME/Applications"
+build=$(mktemp -d "$HOME/Applications/.swing-build.XXXXXXXX")
+trap 'rm -rf "$build"' EXIT
+app="$build/Swing Music.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$build/Swing.iconset"
+swiftc -O macos/Launcher.swift -o "$app/Contents/MacOS/SwingMusic"
+swift macos/Icon.swift "$build/Swing.iconset"
+iconutil -c icns -o "$app/Contents/Resources/Swing.icns" "$build/Swing.iconset"
+.venv/bin/python - "$app" <<'PY'
+import plistlib
+import sys
+from pathlib import Path
+
+metadata = {
+    "CFBundleName": "Swing Music",
+    "CFBundleDisplayName": "Swing Music",
+    "CFBundleIdentifier": "com.frontendj.swing-music",
+    "CFBundlePackageType": "APPL",
+    "CFBundleIconFile": "Swing.icns",
+    "CFBundleExecutable": "SwingMusic",
+    "CFBundleShortVersionString": "1.0",
+    "CFBundleVersion": "1",
+    "NSHighResolutionCapable": True,
+    "SwingCommand": str(Path.cwd() / "swing"),
+    "CFBundleDocumentTypes": [{
+        "CFBundleTypeName": "Music folder",
+        "CFBundleTypeRole": "Viewer",
+        "LSHandlerRank": "Alternate",
+        "LSItemContentTypes": ["public.folder"],
+    }],
+}
+(Path(sys.argv[1]) / "Contents/Info.plist").write_bytes(plistlib.dumps(metadata))
+PY
+codesign --sign - --force "$app"
+codesign --verify --strict "$app"
+mv "$app" "$target"
+echo "Installed $target. Drag it from Finder to the applications side of the Dock."

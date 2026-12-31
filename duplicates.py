@@ -10,8 +10,11 @@ from artist_review import canonical, key
 from catalog_mp3 import extract_track
 from library import ROOT, atomic_writer, default_catalog, load_config, write_json
 from name_hints import DATE_PREFIX, GENERIC, candidate
-from processed import WORK_FILE, marker, release_dir
+from processed import DECISIONS, PICKS, WORK_FILE, metadata_folder, is_review_folder, marker, release_dir
 from review_html import render
+
+
+MAX_COMPARISON_SECONDS = 20
 
 
 def identity(track):
@@ -73,6 +76,8 @@ def find_matches(tracks, library, *, final=False, folder=None):
             other = library[i]
             duration = other.get("duration_seconds")
             diff = None if duration is None else round(abs(track["duration_seconds"] - duration), 3)
+            if diff is not None and diff > MAX_COMPARISON_SECONDS:
+                continue
             close = diff is not None and diff <= 2
             match = {"path": other["path"], "difference_seconds": diff,
                      "album": other.get("album"), "duration_seconds": duration,
@@ -202,7 +207,7 @@ def review_audio_hash(root, track):
 
 
 def read_decisions(root):
-    path = root / "swing-decisions.json"
+    path = metadata_folder(root) / DECISIONS
     if path.is_symlink():
         raise ValueError("Unexpected link for swing-decisions.json")
     if not path.exists():
@@ -215,7 +220,7 @@ def read_decisions(root):
 
 def attach_decisions(root, report):
     """Import only decisions bound to this path and recording in the working folder."""
-    if not root.name.endswith("-to-review"):
+    if root.name != PICKS and not is_review_folder(root):
         return
     try:
         config = load_config()
@@ -249,7 +254,7 @@ def save_review(root):
     root = root.expanduser().resolve()
     if not root.is_dir():
         raise ValueError("Choose a review folder")
-    receipt = root / WORK_FILE
+    receipt = metadata_folder(root) / WORK_FILE
     if receipt.is_symlink():
         raise ValueError("Unexpected link for working folder record")
     pending = json.loads(receipt.read_text(encoding="utf-8"))["pending"] if receipt.is_file() else {}

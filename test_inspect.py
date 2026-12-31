@@ -93,18 +93,20 @@ class InspectCLI(unittest.TestCase):
         self.mp3("first.mp3")
         self.mp3("second.mp3", seconds=8)
         self.mp3("alternate.mp3", title="One (take 2)")
+        self.mp3("third.mp3", seconds=45)
         catalogue = self.base / "library.json"
         catalogue.write_text(json.dumps({"tracks": [
             {"artist": "BAND", "title": " One ", "path": "band/a.mp3", "duration_seconds": 1.25},
             {"artist": "Other", "title": "One", "path": "b.mp3", "duration_seconds": 1.0}
         ]}))
         report = self.run_cli("--catalog", catalogue)
-        alternate, first, second = report["tracks"]
+        alternate, first, second, third = report["tracks"]
+        self.assertNotIn("library_matches", third)
         self.assertEqual(first["library_matches"][0]["path"], "band/a.mp3")
         self.assertTrue(first["library_matches"][0]["close_duration"])
         self.assertFalse(second["library_matches"][0]["close_duration"])
         self.assertNotIn("library_matches", alternate)
-        self.assertEqual(report["batch_matches"], [["first.mp3", "second.mp3"]])
+        self.assertEqual(report["batch_matches"], [["first.mp3", "second.mp3", "third.mp3"]])
         self.assertEqual(report["summary"]["close_library_matches"], 1)
         catalogue.write_text("{}")
         self.run_cli("--catalog", catalogue, ok=False)

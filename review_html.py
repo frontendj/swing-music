@@ -7,7 +7,7 @@ from pathlib import Path
 from string import Template
 
 from library import load_config
-from processed import release_dir
+from processed import PICKS, REVIEW, release_dir
 from name_hints import flat_name
 
 STATUS = {"close": "Close duration", "other": "Other match", "none": "No match", "unknown": "Not checked"}
@@ -37,7 +37,7 @@ def status(track, checked):
     return "other" if track["library_matches"] else "none"
 
 
-def recording(track, root, label, signals=""):
+def recording(track, root, label, signals="", audio_url=None):
     rel = Path(track["path"])
     size = track.get("size_bytes")
     size_text = f"{size:,} bytes" if size is not None else "Size unknown"
@@ -46,7 +46,7 @@ def recording(track, root, label, signals=""):
     name = escape(track.get("title") or rel.stem)
     if root and not rel.is_absolute() and ".." not in rel.parts and rel.suffix.lower() in {
             ".mp3", ".m4a", ".ogg", ".wav", ".flac", ".aiff", ".opus"}:
-        url = (Path(root) / rel).as_uri()
+        url = audio_url(root, rel) if audio_url else (Path(root) / rel).as_uri()
         name = f'<a href="{escape(url)}" target="_blank" rel="noopener">{name} ↗</a>'
     meta = " · ".join(escape(str(track[k])) for k in ("artist", "album", "year") if track.get(k))
     return (f'<div class="record"><div class="kicker">{label}</div><strong>{name}</strong>'
@@ -59,12 +59,13 @@ def edit_fields(track, order):
         return ""
     choice = "wow" if re.fullmatch(r"wow_\d{2}", track.get("composer") or "") else track["decision"]
     return (f' data-audio-hash="{track["audio_hash"]}" data-pack="{escape(track["genre"])}"'
+            f' data-composer="{escape(str(track.get("composer") or ""))}" data-bpm="{escape(str(track.get("bpm") or ""))}"'
             f' data-path="{escape(track["path"])}" data-size="{track["size_bytes"]}"'
             f' data-flat="{escape(flat_name(track))}" data-order="{order}"'
             f' data-decision="{escape(choice)}"')
 
 
-def track_row(track, group, state, repeated, report, library, order):
+def track_row(track, group, state, repeated, report, library, order, audio_url):
     matches = track["library_matches"]
     closest = next((m for m in matches if m["close_duration"]), matches[0] if matches else {})
     track_no = str(track.get("track") or "—").split("/")[0]
@@ -80,7 +81,7 @@ def track_row(track, group, state, repeated, report, library, order):
         signals = " · ".join(SIGNALS[s] for s in match["evidence"] if s in SIGNALS)
         delta = difference(match)
         label = f"Library {i} of {len(matches)} · Δ {delta}"
-        candidate_rows.append(recording(match, library, label, signals))
+        candidate_rows.append(recording(match, library, label, signals, audio_url))
     alternatives = "".join(candidate_rows) or ("No library candidate found." if report["checked"]
                                                else "Library comparison unavailable.")
     album = escape(track.get("album") or "")
@@ -92,14 +93,16 @@ def track_row(track, group, state, repeated, report, library, order):
   <span class="delta">{difference(closest)}</span>
   <span class="pill {state}">{STATUS[state]}{n}</span><span class="arrow" aria-hidden="true"></span>
 </summary>
-<div class="comparison">{recording(track, report["source"], "Review copy")}<div class="library">{alternatives}</div></div>
+<div class="comparison">{recording(track, report["source"], "Review copy", audio_url=audio_url)}<div class="library">{alternatives}</div></div>
 </details>'''
 
 
-def render(report):
+def render(report, audio_url=None):
     template = Template(Path(__file__).with_name("review.html").read_text(encoding="utf-8"))
     checked = report["checked"]
-    editable = any(t.get("audio_hash") for t in report["tracks"])
+    source = Path(report["source"])
+    destination = source.parent / PICKS if source.name == REVIEW else source
+    editable = source.name != PICKS and any(t.get("audio_hash") for t in report["tracks"])
     try:
         library = load_config().get("library")
     except (ValueError, OSError, RuntimeError):
@@ -118,7 +121,7 @@ def render(report):
     group_ids = {path: i for i, path in enumerate(groups)}
     order = {path: i for i, path in enumerate(sorted(Path(t["path"]) for t in report["tracks"]))}
     by_priority = sorted(rows, key=lambda item: list(STATUS).index(item[0]))
-    tracks = "".join(track_row(t, group_ids[path], state, t["path"] in repeated, report, library, order[Path(t["path"])])
+    tracks = "".join(track_row(t, group_ids[path], state, t["path"] in repeated, report, library, order[Path(t["path"])], audio_url)
                      for state, path, t in by_priority)
 
     album_rows = []
@@ -164,8 +167,20 @@ def render(report):
     if report.get("generated_at"):
         catalogue += ' · Catalogue dated ' + escape(str(report["generated_at"])[:10])
     editor = Path(__file__).with_name("review_editor.js").read_text(encoding="utf-8") if editable else ""
-    return template.substitute(editor=editor,
-        folder=escape(Path(report["source"]).name), source=escape(report["source"]),
+    request = """async function appRequest(action, data = {}) {
+  const response = await fetch(action, {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(data),keepalive:action === 'position'});
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+""" if audio_url else ""
+    return template.substitute(request=request, editor=editor, mode="app" if audio_url else "offline",
+        navigation='<a href="./" style="color:#fff">← Batch overview</a>' if audio_url else "Swing music",
+        policy="media-src 'self'; connect-src 'self'" if audio_url else "media-src file:",
+        folder=escape(source.name), source=escape(report["source"]), destination=escape(str(destination)),
+        collection=("Keep the batch files in the parent folder and remove the empty _TO_REVIEW folder."
+                    if source.name == REVIEW else "Rejected MP3s stay in place."),
         blocked=int(bool(report["pending_tracks"] or report["read_errors"] or report.get("decision_warning")
                          or any(not t.get("artist") or not t.get("title") for t in report["tracks"]))),
         date=datetime.fromisoformat(report["reviewed_at"]).astimezone().strftime("%d %b %Y"),

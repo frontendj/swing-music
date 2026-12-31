@@ -241,12 +241,16 @@ def summarise(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    app = commands.add_parser("open", help="Open the local batch app")
+    app.add_argument("folder", type=Path, nargs="?", help="Incoming or review folder. Omit to choose one on macOS.")
+    app.add_argument("--no-browser", action="store_true", help="Print the local URL without opening it")
+    app.add_argument("--install-only", action="store_true", help="Install the Finder launcher in a review folder")
     settings = commands.add_parser("configure", help="Set the local reference library")
     settings.add_argument("--library", type=Path, help="Folder containing your collection")
     settings.add_argument("--archive", type=Path, help="Archive destination for complete releases")
     review = commands.add_parser("review", help="Refresh the advisory library match report")
     review.add_argument("folder", type=Path, help="Folder with tagged MP3s ready for listening")
-    flatten_cmd = commands.add_parser("flatten", help="Preview moving reviewed picks into the review folder root")
+    flatten_cmd = commands.add_parser("flatten", help="Preview collecting reviewed picks in _TO_LIBRARY")
     flatten_cmd.add_argument("folder", type=Path)
     flatten_cmd.add_argument("--approve", help="Token for the exact approved move preview")
     migration = commands.add_parser("migrate", help="Preview library destinations for reviewed DJ picks")
@@ -269,6 +273,9 @@ def main():
     inspect.add_argument("--decode", action="store_true", help="Check full audio streams with FFmpeg")
     args = parser.parse_args()
     try:
+        if args.command == "open":
+            from swing_app import launch
+            return launch(args.folder, args.no_browser, args.install_only)
         if args.command == "configure":
             return configure(args.library, args.archive)
         if args.command == "review":

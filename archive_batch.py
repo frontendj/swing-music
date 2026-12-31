@@ -13,6 +13,10 @@ from library import load_config
 from processed import AUDIO, WORK_FILE, marker, release_dir
 
 
+SIDECARS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff",
+            ".pdf", ".cue", ".log", ".txt", ".m3u", ".m3u8", ".nfo"}
+
+
 def digest(path):
     result = hashlib.sha256()
     with path.open("rb") as stream:
@@ -59,8 +63,7 @@ def preview(root, archive):
             if suffix != "mp3" or not marker(path):
                 raise ValueError(f"Expected a tagged MP3: {rel}")
             audio.append(rel)
-        elif suffix not in {"jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff",
-                             "pdf", "cue", "log", "txt", "m3u", "m3u8", "nfo"}:
+        elif rel.suffix.lower() not in SIDECARS:
             ignored.append(str(rel))
             continue
         files.append(rel)

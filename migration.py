@@ -8,11 +8,11 @@ from pathlib import Path
 from archive_batch import copy_verified, digest, entries
 from artist_review import canonical, key
 from catalog_mp3 import extract_track
-from duplicates import identity, read_decisions, review_audio_hash
+from duplicates import MAX_COMPARISON_SECONDS, identity, read_decisions, review_audio_hash
 from library import ROOT, atomic_writer, default_catalog, load_config, write_json
 from migration_html import render_migration
 from name_hints import flat_name
-from processed import WORK_FILE
+from processed import REVIEW, WORK_FILE, metadata_folder
 
 
 def artist_key(name):
@@ -20,7 +20,7 @@ def artist_key(name):
 
 
 def select(root):
-    receipt = root / WORK_FILE
+    receipt = metadata_folder(root) / WORK_FILE
     if receipt.is_symlink() or (receipt.exists() and json.loads(receipt.read_text()).get("pending")):
         raise ValueError("Finish preparing the pending tracks before migration")
     choices = read_decisions(root)
@@ -146,6 +146,8 @@ def compare_candidates(library, names, track, matches, row):
         if path.stat().st_size == row["size_bytes"] and digest(path) == row["sha256"]:
             return relative
         delta = None if seconds is None else round(abs(track["duration_seconds"] - seconds), 3)
+        if delta is not None and delta > MAX_COMPARISON_SECONDS:
+            continue
         row["similar"].append({"path": relative, "difference_seconds": delta})
     return None
 
@@ -193,9 +195,11 @@ def preview(root, library, routes):
     report = {"source": str(root), "library": str(library),
               "files": files, "skipped": skipped, "summary": dict(counts), "copied": 0}
     if counts["undecided"] or counts["stale_decision"]:
-        report["blocked"] = "Finish reviewing every track before preparing the root folder."
+        report["blocked"] = "Finish reviewing every track before collecting picks."
+    elif root.name == REVIEW:
+        report["blocked"] = "Collect picks with ./swing flatten first, then open _TO_LIBRARY."
     elif any(f["path"] != f["flat_name"] for f in files):
-        report["blocked"] = "Approve the move to the review folder root with ./swing flatten first."
+        report["blocked"] = "Check the filenames and collect your picks before migration."
     elif counts["needs_folder"]:
         report["available_styles"] = [name for label, name in folders.items() if label.startswith("different ")]
         report["blocked"] = "Choose an existing folder for each unresolved artist or track with --route."
@@ -203,7 +207,7 @@ def preview(root, library, routes):
         report["token"] = hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()[:24]
         question = (f'Copy {counts["new"]} picks to {library}? {counts["renamed"]} need a suffix, '
                     f'{counts["similar"]} have possible matches. Skip {counts["identical"]} identical copies. '
-                    'Keep the review folder and all existing library files intact.')
+                    'Keep the staged picks and all existing library files intact.')
         report["confirmation"] = {"questions": [{"title": question,
                                   "options": ["Approve", "Change", "Skip", "Stop"]}]}
     return report
