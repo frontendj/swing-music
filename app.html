@@ -8,6 +8,9 @@
       * {
         box-sizing: border-box;
       }
+      [hidden] {
+        display: none !important;
+      }
       :root {
         --bg: #f8f6ee;
         --ink: #192f2d;
@@ -176,7 +179,8 @@
         );
       }
       .stat {
-        gap: 24px;
+        font-variant-numeric: tabular-nums;
+        gap: 6px 24px;
         margin-top: 14px;
         color: #c5ddd4;
         font-size: 13px;
@@ -255,6 +259,43 @@
         border-top: 1px solid var(--line);
         margin-top: 18px;
       }
+      #content {
+        scroll-margin-top: 16px;
+        overflow-wrap: anywhere;
+      }
+      #content > .line + .panel,
+      #content > h2 + .panel {
+        margin-top: 16px;
+      }
+      #content > details[data-group] {
+        margin-top: 14px;
+        padding: 0 18px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      [data-group] > summary {
+        padding: 14px 0;
+      }
+      [data-group][open] > summary {
+        border-bottom: 1px solid var(--line);
+        color: var(--teal);
+      }
+      [data-group] > details:last-child {
+        border-bottom: 0;
+      }
+      [data-group] > small:last-child {
+        margin-bottom: 16px;
+      }
+      .actions:has([data-tab]) {
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+      [data-tab][aria-pressed="true"] {
+        color: var(--teal);
+        border-color: var(--teal);
+        background: #e1ebe3;
+      }
       section {
         min-width: 0;
       }
@@ -285,7 +326,27 @@
         font-weight: 600;
         transition: background 0.15s;
       }
-      button:hover,
+      :focus-visible {
+        outline: 3px solid var(--teal);
+        outline-offset: 3px;
+      }
+      header :focus-visible {
+        outline-color: var(--gold);
+      }
+      nav button:focus-visible {
+        outline-offset: -3px;
+      }
+      .top button:enabled:hover {
+        background: #28524d;
+      }
+      button:enabled:active,
+      a.btn:active {
+        box-shadow: inset 0 0 0 2px currentColor;
+      }
+      summary:hover {
+        color: var(--teal);
+      }
+      button:enabled:hover,
       a.btn:hover {
         background: #e6eee6;
       }
@@ -296,7 +357,7 @@
         color: white;
         padding: 11px 18px;
       }
-      .primary:hover,
+      button.primary:enabled:hover,
       a.primary:hover {
         background: #104b41;
       }
@@ -385,6 +446,8 @@
         width: 100%;
         margin-top: 4px;
         padding: 8px 10px;
+        color: var(--ink);
+        font-size: 15px;
       }
       input[type='search'] {
         width: 230px;
@@ -487,11 +550,11 @@
         border-radius: 8px;
         overflow-wrap: anywhere;
       }
-      #notice:empty {
-        display: none;
-      }
       .warn {
         color: #97321f;
+      }
+      button.danger:enabled:hover {
+        background: #802719;
       }
       .danger {
         color: white;
@@ -500,10 +563,32 @@
       .foot {
         justify-content: flex-end;
       }
-      #busy {
+      #notice:not(:empty),
+      #busy:not(:empty) {
+        display: block;
         font-size: 14px;
-        color: var(--muted);
+        font-weight: 500;
+        scroll-margin-top: 16px;
       }
+      #notice:empty {
+        display: none;
+      }
+      #busy:not(:empty) {
+        position: fixed;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: 92%;
+        box-shadow: 0 2px 12px #12373526;
+        z-index: 2;
+        padding: 10px 14px;
+        background: #faedc7;
+        color: #67450d;
+        border-radius: 8px;
+        margin-bottom: 12px;
+      }
+
       @media (max-width: 900px) {
         main {
           grid-template-columns: 1fr;
@@ -511,12 +596,16 @@
           padding-top: 18px;
         }
         nav {
+          position: relative;
           display: flex;
+          min-width: 0;
+          padding-bottom: 4px;
           overflow: auto;
           white-space: nowrap;
         }
         nav button {
           padding: 9px;
+          flex: none;
         }
         nav small,
         nav .eyebrow {
@@ -542,9 +631,7 @@
         h2 {
           font-size: 29px;
         }
-        .stat {
-          gap: 12px;
-        }
+
         .stat b {
           font-size: 17px;
         }
@@ -554,6 +641,26 @@
         }
         .panel {
           padding: 17px;
+        }
+        button,
+        a.btn,
+        .top button {
+          min-height: 44px;
+        }
+        input,
+        select,
+        textarea {
+          font-size: 16px;
+        }
+        .stat {
+          gap: 4px 16px;
+        }
+        dialog {
+          padding: 16px;
+        }
+        .foot button {
+          justify-content: center;
+          flex: 1 1 auto;
         }
         input[type='search'] {
           width: 100%;
@@ -636,7 +743,7 @@
       <div>
         <div class="top">
           <div class="brand"><i></i>Swing Music &nbsp; / &nbsp; Batch</div>
-          <button id="refresh">↻ Refresh</button>
+          <button id="refresh" title="Rescan this batch and reset unsaved fields">↻ Refresh</button>
         </div>
         <div id="disc"></div>
         <div class="hero">
@@ -650,12 +757,12 @@
     <main>
       <nav id="nav" aria-label="Batch stages"></nav>
       <section>
-        <div role="status" id="notice"></div>
+        <div role="status" id="notice" tabindex="-1"></div>
         <div id="busy" role="status">Opening your batch…</div>
         <div id="content"></div>
       </section>
     </main>
-    <dialog id="plan">
+    <dialog id="plan" aria-labelledby="title" aria-describedby="message">
       <h2 id="title"></h2>
       <p id="message"></p>
       <div id="audition"></div>
@@ -717,16 +824,26 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(data),
+        }).catch(() => {
+          throw Error(action === 'approve'
+            ? 'Connection lost. Refresh to check what changed before trying again.'
+            : 'Cannot reach the batch. Check that Swing Music is open and try again.');
         });
-        const json = await res.json();
-        if (!res.ok) throw Error(json.error);
+        const json = await res.json().catch(() => {
+          throw Error('The batch session did not respond as expected. Reopen the folder in Swing Music.');
+        });
+        if (!res.ok) throw Error(json.error || 'Could not complete the request. Check the batch and try again.');
         return json;
       }
       async function run(label, task) {
         if (busy) return;
+        const trigger = document.activeElement;
+        const previousStage = stage;
         busy = true;
+        notice('');
+        $('refresh').disabled = true;
         $('busy').textContent = label;
-        document.querySelector('nav').inert = content.inert = true;
+        $('nav').inert = content.inert = true;
         try {
           await task();
         } catch (e) {
@@ -734,7 +851,30 @@
         } finally {
           busy = false;
           $('busy').textContent = '';
-          document.querySelector('nav').inert = content.inert = false;
+          $('refresh').disabled = false;
+          $('nav').inert = content.inert = false;
+          const active = $('nav').querySelector('[aria-current]');
+          if (active && $('nav').scrollWidth > $('nav').clientWidth)
+            $('nav').scrollLeft = active.offsetLeft - ($('nav').clientWidth - active.offsetWidth) / 2;
+          if ($('plan').open) {
+            $('plan').addEventListener('close', () => {
+              if (!busy && trigger.isConnected) trigger.focus({ preventScroll: true });
+            }, { once: true });
+          } else {
+            if ($('notice').classList.contains('rust')) {
+              $('notice').focus({ preventScroll: true });
+            } else if (trigger.isConnected && trigger !== document.body) trigger.focus({ preventScroll: true });
+            else if (previousStage) {
+              const heading = content.querySelector('h2');
+              if (heading) {
+                heading.tabIndex = -1;
+                heading.focus({ preventScroll: true });
+              }
+            }
+            if ($('notice').textContent) $('notice').scrollIntoView({ block: 'nearest' });
+            else if (!trigger.isConnected && previousStage && content.getBoundingClientRect().top < 0)
+              content.scrollIntoView({ block: 'start' });
+          }
         }
       }
       function header() {
@@ -742,8 +882,9 @@
           n = state.total || 0;
         const preparing = ['intake', 'split', 'tags'].includes(stage);
         const folder = preparing ? state.selected : state.root;
-        $('name').textContent = folder.split('/').pop();
-        const batch = ['_TO_REVIEW', '_TO_LIBRARY'].includes($('name').textContent) ? folder.split('/').at(-2) : $('name').textContent;
+        const name = folder.split('/').pop();
+        const batch = ['_TO_REVIEW', '_TO_LIBRARY'].includes(name) ? folder.split('/').at(-2) : name;
+        $('name').textContent = name;
         document.title = batch + ' · Swing Music';
         $('path').textContent = folder;
         $('counts').innerHTML = n
@@ -754,7 +895,7 @@
         $('bar').innerHTML = ['wow', 'accepted', 'rejected']
           .map((k) => '<i style="width:' + (100 * (c[k] || 0)) / (n || 1) + '%"></i>')
           .join('');
-        $('bar').style.display = preparing ? 'none' : '';
+        $('bar').style.display = preparing || !n ? 'none' : '';
         if (preparing) $('counts').textContent = '';
         $('nav').innerHTML =
           '<div class="eyebrow">Workflow</div>' +
@@ -765,10 +906,9 @@
             .map(
               ([id, label], i) =>
                 '<button data-stage="' +
-                id +
-                '" class="' +
-                (stage === id ? 'on' : '') +
-                '"><span>' +
+                id + '"' +
+                (stage === id ? ' aria-current="step" class="on"' : '') +
+                '><span aria-hidden="true">' +
                 ((id === 'review' && state.complete) || (id === 'flatten' && state.flat && state.complete)
                   ? '✓'
                   : '0' + (i + 1)) +
@@ -845,7 +985,8 @@
         }
         if (!state.total) {
           content.innerHTML =
-            '<h2>' + stages[stage] + '</h2><p>Scan the folder and prepare a release first.</p>';
+            '<h2>' + stages[stage] + '</h2><p>Scan the folder and prepare a release first.</p>' +
+            stageButton('intake', 'Scan folder');
           return;
         }
         const n = state.total,
@@ -870,15 +1011,15 @@
               ? '<span class="badge gold">Picks already collected · check the original archive</span>'
               : previewButton(stage, 'Preview archive');
         } else if (!state.complete || !state.picks) {
-          title = 'Finish listening first';
+          title = state.complete ? 'No picks selected' : 'Finish listening first';
           desc = state.issue || 'Each track needs a decision. Only accepted and WOW tracks can move.';
           buttons = listenButton();
         } else if (state.root.endsWith('/_TO_REVIEW') && state.counts.rejected) {
           title = 'Resolve rejected tracks';
-          desc = 'Remove rejected review copies with the red button or change your decisions before collecting picks.';
+          desc = 'Open the review to change decisions or permanently delete rejected review copies before collecting picks.';
           buttons = listenButton();
         } else if (flat) {
-          title = state.flat ? 'Picks collected' : state.picks + ' picks to collect';
+          title = state.flat ? 'Picks collected' : state.picks + (state.picks === 1 ? ' pick to collect' : ' picks to collect');
           desc = state.collected
             ? 'Your picks are in _TO_LIBRARY. Decisions and the launcher are in the batch folder.'
             : state.flat ? 'Review the filenames before copying to the main library.'
@@ -893,7 +1034,7 @@
           desc = 'Review the final filenames together before copying to the library.';
           buttons = previewButton('flatten', 'Preview moves');
         } else {
-          title = state.picks + ' picks ready for the library';
+          title = state.picks + (state.picks === 1 ? ' pick' : ' picks') + ' ready for the library';
           desc =
             'Check artist folders, filename conflicts and identical copies before you approve the transfer.';
           buttons =
@@ -953,7 +1094,9 @@
                   esc(choices[t.choice]) +
                   '</span></div>',
               )
-              .join('') || '<p>No matching tracks.</p>';
+              .join('') || (term
+                ? '<p role="status">No matching tracks. Try another title or artist.</p>'
+                : '<p>No picks yet. Accept a track or mark it WOW during listening.</p>');
         }
         $('search').oninput = songs;
         songs();
@@ -1031,7 +1174,8 @@
         ).join('');
         const ready = count || info.unarchived;
         return (
-          '<div class="panel"><div class="eyebrow">Archive and review</div>' +
+          '<div class="panel">' +
+          (stage === 'archive' ? '' : '<div class="eyebrow">Archive and review</div>') +
           (info.unarchived ? '<h3>' + info.unarchived + ' review tracks to archive</h3>' : '') +
           (count ? '<h3>' + count + ' labelled tracks ready to copy</h3>' +
             '<p>Keep filenames and tags unchanged. Check album folder names before copying.</p>' : '') +
@@ -1052,6 +1196,17 @@
       }
       content.addEventListener('input', (event) => {
         const field = event.target;
+        if (field.hasAttribute('data-key')) {
+          const id = field.closest('[data-group]').dataset.group;
+          const files = queue.groups.find((g) => g.id === id).operations.tag;
+          files[field.closest('[data-fields]').dataset.fields].tags[field.dataset.key] = field.value;
+          return;
+        }
+        if (field.hasAttribute('data-times')) {
+          const group = queue.groups.find((g) => g.id === field.dataset.times);
+          group.tracks.find((t) => t.path === field.dataset.path).times = field.value;
+          return;
+        }
         if (!field.dataset.year) return;
         const album = queue.copies.albums.find((a) => a.path === field.dataset.year);
         album.year = field.value.trim();
@@ -1107,6 +1262,8 @@
           '<div class="line"><h2>Scan results</h2>' +
           action +
           '</div>' +
+          (!queue.groups.length && !queue.skipped.length && !queue.prepared && !state.total && !queue.copies?.albums.length
+            ? '<p>No tracks found. Check the folder path above, then refresh after adding music.</p>' : '') +
           (queue.copies && !queue.groups.length ? copyPanel() : '') +
           (queue.groups.length
             ? '<p>Open a finding to see the files. Labelled releases skip tag and filename checks.</p>' +
@@ -1173,7 +1330,8 @@
                       '</small>' +
                       (t.url ? '<audio controls preload="none" src="' + esc(t.url) + '"></audio>' : '') +
                       (t.check_times
-                        ? '<label>Cut times in seconds · separate with commas, omit start and end<input value="' +
+                        ? '<label>Cut times in seconds · separate with commas, omit start and end<input data-times="' +
+                          g.id + '" data-path="' + esc(t.path) + '" value="' +
                           esc(t.times) +
                           '" placeholder="180.2, 351.7"></label><button data-cut="' +
                           esc(t.path) +
@@ -1255,8 +1413,8 @@
               return count
                 ? '<button data-tab="' +
                     id +
-                    '" class="' +
-                    (id === filter ? 'primary' : '') +
+                    '" aria-pressed="' +
+                    (id === filter) +
                     '">' +
                     label +
                     ' · ' +
@@ -1265,8 +1423,8 @@
                 : '';
             })
             .join('') +
-          bulk +
           '</div>' +
+          (bulk ? '<div class="actions">' + bulk + '</div>' : '') +
           (!all.length
             ? '<p>No releases are ready for this step. Check the scan results for unresolved files.</p>'
             : '') +
@@ -1440,7 +1598,8 @@
             kind === 'migrate' && plan.available_styles && row.status === 'needs_folder'
               ? '<label>Existing library folder<input data-route="' +
                 esc(row.path) +
-                '" list="styles" placeholder="Choose a folder"></label>'
+                '" list="styles" placeholder="Choose a folder" value="' +
+                esc(routes[row.path] || '') + '"></label>'
               : '';
           return (
             '<div class="entry"><div><small>' +
@@ -1458,9 +1617,11 @@
           rows.push('<p class="warn">Permanently delete · ' + esc(extra.path) + '</p>');
         return (
           rows.join('') +
-          '<datalist id="styles">' +
-          (plan.available_styles || []).map((s) => '<option value="' + esc(s) + '">').join('') +
-          '</datalist>'
+          (plan.available_styles
+            ? '<datalist id="styles">' +
+              plan.available_styles.map((s) => '<option value="' + esc(s) + '">').join('') +
+              '</datalist>'
+            : '')
         );
       }
       async function preview(data) {
@@ -1494,13 +1655,15 @@
         $('confirm').className = plan.cleanup?.length ? 'danger' : 'primary';
         $('cancel').textContent = plan.approval || plan.available_styles ? 'Cancel' : 'Close';
         $('plan').showModal();
+        $('plan').scrollTop = 0;
       }
       $('cancel').onclick = () => $('plan').close();
       $('confirm').onclick = () => {
         const { plan, data } = currentPlan;
         if (plan.available_styles) {
-          document.querySelectorAll('[data-route]').forEach((i) => {
+          $('items').querySelectorAll('[data-route]').forEach((i) => {
             if (i.value.trim()) routes[i.dataset.route] = i.value.trim();
+            else delete routes[i.dataset.route];
           });
           $('plan').close();
           run('Checking folders…', () =>
@@ -1553,25 +1716,17 @@
           return;
         }
         if (d.tab) {
-          for (const group of document.querySelectorAll('[data-group]')) {
-            const files = queue.groups.find((g) => g.id === group.dataset.group).operations.tag;
-            for (const box of group.querySelectorAll('[data-fields]')) {
-              for (const field of box.querySelectorAll('input'))
-                files[box.dataset.fields].tags[field.dataset.key] = field.value;
-            }
-          }
           filter = d.tab;
           tagPage();
+          content.querySelector('[aria-pressed="true"]').focus();
           return;
         }
         if (d.stage) {
-          notice('');
           run('', () => show(d.stage));
           return;
         }
         if (d.preview) {
           routes = {};
-          notice('');
           const data = {kind: d.preview};
           if (d.preview === 'copies') {
             data.years = Object.fromEntries(queue.copies.albums.filter((a) => a.year).map((a) => [a.path, a.year]));
@@ -1605,7 +1760,6 @@
         }
       });
       $('refresh').onclick = () => {
-        notice('');
         run('Refreshing batch…', () => refresh(true, stage));
       };
       window.addEventListener('pageshow', (e) => {

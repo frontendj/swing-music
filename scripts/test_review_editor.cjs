@@ -203,6 +203,7 @@ async function test(browser, report, fixture, sequence) {
   assert.equal(await page.locator('.record.active').count(), 0);
   assert.equal(await moves.isEnabled(), true);
   await moves.click();
+  await page.locator('#move-page').waitFor();
   assert.equal(await page.locator('#review-page').isVisible(), false);
   assert.equal(await page.locator('.move-row').count(), 3);
   assert.deepEqual(await page.locator('.move-row b').allTextContents(), [
@@ -282,6 +283,7 @@ async function test(browser, report, fixture, sequence) {
   await page.locator('#enable').click();
   await auto.waitFor();
   await moves.click();
+  await page.locator('#move-page').waitFor();
   const names = await page.locator('.move-row b').allTextContents();
   const sources = await page.locator('.move-row span').allTextContents();
   const originals = await page.evaluate(async paths => {
@@ -294,6 +296,7 @@ async function test(browser, report, fixture, sequence) {
     }));
   },sources);
   await page.locator('#apply-moves').click();
+  await page.locator('#move-dialog').waitFor();
   assert.deepEqual(await page.locator('#cleanup-list li').allTextContents(),['Album/cover.jpg']);
   await page.locator('#confirm-moves').click();
   await page.locator('#move-status').filter({hasText:/All copies verified|Stopped/}).waitFor();

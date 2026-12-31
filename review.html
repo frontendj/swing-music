@@ -13,7 +13,7 @@ main,header>div{max-width:1120px;width:92%;margin:auto}
 header{background:#103b3b;color:#fffaf0;overflow:hidden;border-bottom:5px solid #dfa551}
 header>div{position:relative;padding:35px 0 32px;isolation:isolate}
 .kicker,.labels,dt{font-size:11px;text-transform:uppercase;font-weight:700;letter-spacing:1.7px}
-.mast{color:#f6c982;display:flex;gap:13px;align-items:center}
+.mast{color:#f6c982;flex-wrap:wrap;display:flex;gap:13px;align-items:center}
 .mast:before{content:"";width:40px;border-block:1.5px solid;height:4px}
 h1,h2,dl,p{margin:0}
 h1,h2{font:normal 58px/1.08 Georgia,serif;letter-spacing:-1.6px}
@@ -50,8 +50,12 @@ h2{font-size:29px;letter-spacing:-.65px}
 section p{font-size:14px;margin:7px 0 15px}
 button,input,select{font:inherit;font-size:14px;color:var(--ink);background:#fffef9;border:1px solid #cbd0c6;border-radius:6px;min-height:38px;padding:8px 12px}
 button,select,summary{cursor:pointer}
-button:hover,summary:hover{background:#edece2}
-:focus-visible{outline:3px solid #bd7843;outline-offset:2px}
+button:enabled:hover,summary:hover{background:#edece2}
+:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+header :focus-visible{outline-color:#f6c982}
+button:enabled:active{box-shadow:inset 0 0 0 2px currentColor}
+button[aria-pressed=true]:focus-visible{outline-color:#b06b18}
+button:enabled:is(#preview-moves,#next-moves,#apply-moves,#confirm-moves:not(.with-cleanup),#enable,#toggle):hover{background:#104b41}
 .controls{margin:12px 0}
 .filters{gap:5px;justify-content:flex-start}
 .filters button{font-size:13px;min-height:34px;padding:6px 10px}
@@ -76,7 +80,7 @@ small{display:block;font-size:13px;margin-top:3px}
 .other{color:#754b09;background:#f8ebc9}
 .arrow{height:8px;width:8px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0;justify-self:center}
 [open] .arrow{transform:rotate(225deg)}
-.comparison{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:10px 24px 24px 66px;font-size:14px;overflow-wrap:anywhere;align-items:start}
+.comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;padding:10px 24px 24px 66px;font-size:14px;overflow-wrap:anywhere;align-items:start}
 .record{border-radius:8px;padding:14px;background:#f6f5ef}
 .record.active{background:#d4ebe1}
 .library{display:grid;gap:10px}
@@ -117,10 +121,10 @@ code{display:block;white-space:normal;overflow-wrap:anywhere;font:12px/1.45 ui-m
 .editor [role=status],.edit-bar.done{color:var(--teal)}
 .editor [role=status].error,.edit-bar .error{color:var(--orange)}
 .choices{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
-.decision-group{display:inline-grid;grid-template-columns:repeat(3,1fr);border:1px solid #a7b6ab;border-radius:8px;overflow:hidden;background:#fffef9}
+.decision-group{display:inline-grid;max-width:100%;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid #a7b6ab;border-radius:8px;overflow:hidden;background:#fffef9}
 .decision-group button{border:0;border-radius:0;min-height:36px;padding:6px clamp(5px,1vw,12px);font-weight:600;white-space:nowrap}
 .decision-group button+button{border-left:1px solid #bcc8bf}
-.decision-group button:focus-visible{outline-offset:-3px}
+.decision-group button:focus-visible{outline:3px solid currentColor;outline-offset:-4px}
 .choices .star{color:#825400}
 .choices [data-choice=accepted]{color:var(--teal)}
 .choices [data-choice=rejected]{color:var(--orange)}
@@ -149,6 +153,9 @@ dialog h2{font-size:28px;letter-spacing:-.5px;margin-bottom:12px}
 #cleanup-list,#purge-list{max-height:40vh;overflow:auto;padding:12px 12px 12px 30px;background:white;font-size:14px}
 #review-stage,#move-request{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:20px;padding:16px 20px;border:1px solid #cadace;background:#edf2e9;border-radius:8px}
 #review-stage>div{flex:1 1 330px}
+#review-rejects{display:none;margin-left:6px;color:var(--teal);font-weight:600;text-underline-offset:3px}
+#review-page:has(#purge:not([hidden])) #review-rejects{display:inline-block}
+#purge{scroll-margin:20px}
 #preview-moves,#next-moves,#apply-moves,#confirm-moves{background:var(--teal);border-color:var(--teal);color:white;font-weight:600}
 #move-page{padding:28px 0;overflow-wrap:anywhere}
 #move-page p{margin:12px 0;color:var(--muted)}
@@ -177,7 +184,7 @@ header p{font-size:12px;max-width:65%}.mast{font-size:9px;letter-spacing:1px;max
 .disc{right:-105px;width:200px;top:-19px}
 dl{grid-template-columns:1fr 1fr;row-gap:18px;padding:20px 0}
 dl div:nth-child(3){padding:0;border:0}dd{font-size:32px}
-.release{grid-template-columns:1fr auto;gap:5px 12px;font-size:13px}
+.release{grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;font-size:13px}
 .bar{grid-row:2;grid-column:1}.release span:last-child{font-size:12px}
 section{margin-top:24px}
 .controls{gap:7px}.controls>select,.controls>input{width:100%;max-width:100%}
@@ -188,10 +195,27 @@ section{margin-top:24px}
 .length{grid-column:3;grid-row:1;font-size:12px}
 .delta{display:none}.pill{grid-column:3;grid-row:2;font-size:10px;padding:3px 6px}
 .arrow{grid-column:4;grid-row:1 / 3}
-.deck{padding:12px 14px}
+.deck{padding:12px 14px;position:static}
+button,.deck button,.filters button,.decision-group button,input,select{min-height:44px}
+input,select{font-size:16px}
+.decision-group{width:100%}
+.decision-group button{font-size:13px;padding-inline:2px}
+#review-stage,#move-request,dialog{padding:16px}
+#preview-moves,#next-moves,#apply-moves{width:100%}
+#review-stage{gap:10px}
+.edit-bar{gap:8px}
+.edit-bar span{flex-basis:100%}
 .transport{gap:6px}.transport output{flex-basis:100%}#volume{flex:1}
 .transport .timeline{gap:6px}
 .comparison{grid-template-columns:1fr;padding:12px 16px;gap:18px}
+}
+@media(max-width:480px){
+.disc,.mast:before{display:none}
+header p,.mast{max-width:100%}
+.mast{gap:5px}
+.comparison{padding:10px}
+.record{padding:10px}
+.transport #volume{flex:1 1 50%}
 }
 @media(max-height:600px){.deck{position:static}}
 @media print{
@@ -214,7 +238,8 @@ main,header>div{width:100%}
 <main id="review-page">
 <div id="review-stage" data-blocked="$blocked" hidden>
   <div><strong id="progress" role="status"></strong>
-    <small>WOW and BPM save immediately. Finish every decision before moving picks. Only the red delete button removes rejects.</small>
+    <a id="review-rejects" href="#purge">Manage rejected files ↓</a>
+    <small>Finish every decision before moving picks. Rejecting a track keeps the file until you confirm deletion.</small>
   </div>
   <button id="preview-moves" disabled>Preview moves →</button>
 </div>
@@ -253,7 +278,7 @@ $warnings
 </div>
 <div class="grid labels"><span>No.</span><span>Recording</span><span class="length">Length</span><span class="delta">Difference</span><span>Library match</span><span></span></div>
 <div id="list">$tracks</div>
-<p id="empty" hidden>No tracks match these filters. Try a different title or reset the filters.</p>
+<p id="empty" hidden>No tracks match these filters. <button id="clear-search">Show all tracks</button></p>
 </section>
 <footer><span>Recording links open local audio files on the original computer.</span><button id="print" hidden>Print report</button></footer>
 <button id="purge" hidden></button>
@@ -519,6 +544,7 @@ get('unreviewed').onclick = () => {
   update();
 };
 get('reset').onclick = () => { filter = 'all'; get('query').value = get('album').value = get('decision-filter').value = ''; update(); };
+get('clear-search').onclick = () => { get('reset').click(); get('query').focus(); };
 get('query').oninput = get('album').onchange = get('decision-filter').onchange = update;
 get('print').onclick = () => window.print();
 get('print').hidden = false;
